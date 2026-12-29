@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#f8f7f2">
+    <meta name="description" content="Zoe 的 UE5 移动端光线追踪作品。拖动分界线，对比同一机位的光栅化与光线追踪阴影、地面反射和动态角色倒影。">
+    <meta property="og:title" content="Zoe · 移动端光线追踪">
+    <meta property="og:description" content="在三个室内场景中，拖动分界线查看光追反射与阴影。">
+    <meta property="og:image" content="https://robin-zoe.github.io/media/club-02-rt.webp">
+    <meta property="og:type" content="website">
+    <link rel="icon" href="./src/mark.svg" type="image/svg+xml">
+    <title>Zoe · 移动端光线追踪</title>
+    <script>
+      try { if (localStorage.getItem('zoe-skin') === 'dark') document.documentElement.dataset.skin = 'dark'; } catch {}
+    </script>
+  </head>
+  <body>
+    <header>
+      <div class="wrap bar">
+        <a class="signature" href="./" aria-label="Zoe 主页"><img src="./src/mark.svg" alt="" width="31" height="31">Zoe</a>
+        <nav aria-label="网站导航">
+          <button id="about" aria-haspopup="dialog">作品说明</button>
+          <a href="https://github.com/Robin-Zoe" target="_blank" rel="noopener noreferrer">GitHub <span data-icon="external"></span></a>
+          <span class="separator"></span>
+          <button id="theme" class="round" aria-label="深色模式"></button>
+        </nav>
+      </div>
+    </header>
+    <main class="wrap">
+      <div class="intro">
+        <div class="headline">
+          <h1>移动端光线追踪</h1>
+          <p lang="en">Mobile Ray Tracing</p>
+        </div>
+        <div id="rooms" role="group" aria-label="切换场景"></div>
+      </div>
+      <section id="gallery" aria-label="渲染对比">
+        <div class="screen" id="screen" tabindex="-1">
+          <div id="stage">
+            <div id="photos" aria-hidden="true"></div>
+            <canvas id="film" width="1440" height="784" aria-hidden="true" hidden></canvas>
+            <div id="range" role="slider" aria-label="拖动对比光栅化与光线追踪" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50" aria-describedby="help" tabindex="0">
+              <div class="divider"><span class="grip" data-icon="split"></span></div>
+            </div>
+            <div class="flags">
+              <button class="flag" id="off" title="单独查看光栅化，再按一次恢复对比"><i></i>光栅化</button>
+              <button class="flag" id="on" title="单独查看光线追踪，再按一次恢复对比"><i></i>光线追踪</button>
+            </div>
+            <div class="message" id="message" role="status" hidden></div>
+            <button id="retry" class="center-action" hidden>重新加载</button>
+            <div class="hud">
+              <div class="caption" id="caption" aria-live="polite">
+                <small id="number"></small><span class="dash"></span><span id="shot"></span>
+              </div>
+              <div id="player" hidden>
+                <button id="play" class="round" aria-label="播放"></button>
+                <span id="current">00:00</span>
+                <input id="time" type="range" aria-label="播放进度" min="0" max="1" value="0" step="1">
+                <span id="duration"></span>
+                <button id="speed" aria-label="切换播放速度">1×</button>
+              </div>
+              <button id="expand" class="round" aria-label="全屏查看" title="全屏查看" data-icon="expand"></button>
+            </div>
+          </div>
+        </div>
+        <div class="tools">
+          <div class="modes" role="group" aria-label="选择展示类型">
+            <button data-mode="still"><span data-icon="image"></span>静态画面</button>
+            <button data-mode="tour"><span data-icon="film"></span>镜头漫游</button>
+            <button data-mode="motion"><span data-icon="person"></span>角色移动</button>
+          </div>
+          <div class="arrows">
+            <button id="prev" class="round" aria-label="上一镜头" data-icon="arrow"></button>
+            <button id="next" class="round" aria-label="下一镜头" data-icon="arrow"></button>
+          </div>
+        </div>
+        <div id="strip" role="group" aria-label="镜头选择"></div>
+        <div class="notes">
+          <p id="detail"></p>
+          <p id="help"><span data-icon="split"></span>左右拖动分界线，点击画面标签可单独查看</p>
+        </div>
+      </section>
+      <noscript>请启用 JavaScript 来查看交互式对比。</noscript>
+    </main>
+    <footer class="wrap">
+      <span>© Zoe</span>
+      <span>UE 5.7 <i>·</i> Android Vulkan Preview</span>
+    </footer>
+    <dialog id="info" aria-labelledby="infoTitle">
+      <form method="dialog"><button class="round" aria-label="关闭说明" data-icon="close"></button></form>
+      <p class="label">ZOE &nbsp; / &nbsp; UE 5.7</p>
+      <h2 id="infoTitle">关于这组画面</h2>
+      <p>我在 UE 5.7 的移动端渲染管线中实现了光线追踪阴影和反射。这里选了三处室内场景，展示窗棂投影、地面倒影，以及人物走过时倒影的变化。</p>
+      <p>左侧为光栅化，右侧开启移动端光追。两版使用相同的机位和镜头轨迹。漫游和角色片段以每秒 25 帧呈现，左右画面逐帧配对。</p>
+      <dl>
+        <div><dt>采集环境</dt><dd>Windows · Android Vulkan Preview</dd></div>
+        <div><dt>采集内容</dt><dd>19 组画面 · 3 段漫游 · 2 段角色移动</dd></div>
+        <div><dt>画质设置</dt><dd>Quality 1 · 阴影与反射均为 0.75 倍分辨率</dd></div>
+      </dl>
+      <p class="fine">这些画面来自编辑器内运行的游戏。视频帧率仅用于回放，不能代表手机上的实时性能。</p>
+    </dialog>
+    <script type="module" src="./src/main.js"></script>
+  </body>
+</html>
