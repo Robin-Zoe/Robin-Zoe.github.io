@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>UE5 Lumen 学习笔记（二）探针里存的到底是哪一种光 · Zoe</title>
+  <meta name="description" content="用同一扇窗照亮两个朝向不同的面，区分 Radiance、Irradiance 和三种 Probe。">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="UE5 Lumen 学习笔记（二）探针里存的到底是哪一种光">
+  <meta property="og:description" content="用同一扇窗照亮两个朝向不同的面，区分 Radiance、Irradiance 和三种 Probe。">
+  <link rel="canonical" href="https://robin-zoe.github.io/notes/radiance/">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2040%2040%22%20fill%3D%22none%22%3E%0A%20%20%3Cg%20stroke%3D%22%23bb522e%22%20stroke-linejoin%3D%22round%22%20stroke-linecap%3D%22round%22%20stroke-width%3D%222.2%22%3E%0A%20%20%20%20%3Cpath%20d%3D%22m20%202%2017%2010-17%2010L3%2012Z%22%20fill%3D%22%23bb522e%22%20fill-opacity%3D%22.09%22%2F%3E%0A%20%20%20%20%3Cpath%20d%3D%22m3%2020%2017%2010%2017-10M3%2028l17%2010%2017-10%22%2F%3E%0A%20%20%20%20%3Cpath%20d%3D%22M20%202v20m-8.5-5%2017-10%22%2F%3E%0A%20%20%3C%2Fg%3E%0A%3C%2Fsvg%3E%0A">
+  <script>try{if(localStorage.getItem('zoe-skin')==='dark')document.documentElement.dataset.skin='dark'}catch{}</script>
+  <link rel="stylesheet" href="../reader.css">
+  <script src="../reader.js" defer></script>
+</head>
+<body>
+  <header><a class="brand" href="../../" aria-label="Zoe 主页"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" fill="none">
+  <g stroke="#bb522e" stroke-linejoin="round" stroke-linecap="round" stroke-width="2.2">
+    <path d="m20 2 17 10-17 10L3 12Z" fill="#bb522e" fill-opacity=".09"/>
+    <path d="m3 20 17 10 17-10M3 28l17 10 17-10"/>
+    <path d="M20 2v20m-8.5-5 17-10"/>
+  </g>
+</svg>
+Zoe</a>
+    <a href="../../#articles">学习笔记</a><button id="skin" type="button">深色模式</button></header>
+  <main>
+    <div class="hero">
+      <div><div class="byline">Zoe <span>/</span> <time datetime="2025-12-13">2025.12.13</time></div>
+        <h1><span>UE5 Lumen 学习笔记（二）</span>探针里存的到底是哪一种光</h1></div>
+      <svg viewBox="0 0 300 200" aria-hidden="true" stroke="currentColor" stroke-width="1.2" fill="none" stroke-linejoin="round">
+    <pattern id="dots-1" width="12" height="12" patternUnits="userSpaceOnUse"><circle cx="6" cy="6" r=".7" stroke="none" fill="currentColor" opacity=".22"/></pattern>
+    <rect width="300" height="200" rx="9" fill="url(#dots-1)"/>
+    <path d="M1 12V1H12M288 1H299V12M1 188V199H12M288 199H299V188" opacity=".38"/>
+    <path d="M39 127 151 87 261 127 151 173Z" fill="var(--wash)"/>
+   <path d="M39 127V52L151 14 261 52V127 M151 14V87M39 52 151 96 261 52M151 96V173" stroke-dasharray="4 4"/>
+   <circle cx="151" cy="64" r="4" fill="var(--paper)"/><circle cx="194" cy="80" r="4" fill="var(--paper)"/><circle cx="237" cy="96" r="4" fill="var(--paper)"/><circle cx="108" cy="80" r="4" fill="var(--paper)"/><circle cx="151" cy="96" r="4" fill="var(--paper)"/><circle cx="194" cy="112" r="4" fill="var(--paper)"/><circle cx="65" cy="96" r="4" fill="var(--paper)"/><circle cx="108" cy="112" r="4" fill="var(--paper)"/><circle cx="151" cy="128" r="4" fill="var(--paper)"/><circle cx="151" cy="94" r="4" fill="var(--paper)"/><circle cx="194" cy="110" r="4" fill="var(--paper)"/><circle cx="237" cy="126" r="4" fill="var(--paper)"/><circle cx="108" cy="110" r="4" fill="var(--paper)"/><circle cx="151" cy="126" r="4" fill="var(--paper)"/><circle cx="194" cy="142" r="4" fill="var(--paper)"/><circle cx="65" cy="126" r="4" fill="var(--paper)"/><circle cx="108" cy="142" r="4" fill="var(--paper)"/><circle cx="151" cy="158" r="4" fill="var(--paper)"/><circle cx="151" cy="124" r="4" fill="var(--paper)"/><circle cx="194" cy="140" r="4" fill="var(--paper)"/><circle cx="237" cy="156" r="4" fill="var(--paper)"/><circle cx="108" cy="140" r="4" fill="var(--paper)"/><circle cx="151" cy="156" r="4" fill="var(--paper)"/><circle cx="194" cy="172" r="4" fill="var(--paper)"/><circle cx="65" cy="156" r="4" fill="var(--paper)"/><circle cx="108" cy="172" r="4" fill="var(--paper)"/><circle cx="151" cy="188" r="4" fill="var(--paper)"/>
+   <circle cx="151" cy="126" r="16" fill="var(--accent)" fill-opacity=".13"/>
+   <path d="M151 126l44.0 0.0" stroke="var(--accent)" stroke-width="1.9" stroke-opacity=".62"/><path d="M151 126l40.2 17.9" stroke="var(--accent)" stroke-width="1.9" stroke-opacity=".62"/><path d="M151 126l29.4 32.8" stroke="var(--accent)" stroke-width="1.9" stroke-opacity=".62"/><path d="M151 126l13.5 41.9" stroke="var(--accent)" stroke-width="1.9" stroke-opacity=".62"/><path d="M151 126l-4.8 43.7" stroke="var(--accent)" stroke-width="1.9" stroke-opacity=".62"/><path d="M151 126l-22.2 38.0" stroke="var(--accent)" stroke-width="1.9" stroke-opacity=".62"/><path d="M151 126l-35.8 25.6" stroke="var(--accent)" stroke-width="1.9" stroke-opacity=".62"/><path d="M151 126l-43.1 8.8" stroke="var(--accent)" stroke-width="1.9" stroke-opacity=".62"/><path d="M151 126l-43.0 -9.5" stroke="var(--accent)" stroke-width="1.9" stroke-opacity=".62"/><path d="M151 126l-35.3 -26.2" stroke="var(--accent)" stroke-width="1.9" stroke-opacity=".62"/><path d="M151 126l-21.6 -38.3" stroke="var(--accent)" stroke-width="1.9" stroke-opacity=".62"/><path d="M151 126l-4.1 -43.8" stroke="var(--accent)" stroke-width="1.9" stroke-opacity=".62"/><path d="M151 126l14.2 -41.7" stroke="var(--accent)" stroke-width="1.9" stroke-opacity=".62"/><path d="M151 126l29.9 -32.3" stroke="var(--accent)" stroke-width="1.9" stroke-opacity=".62"/><path d="M151 126l40.5 -17.3" stroke="var(--accent)" stroke-width="1.9" stroke-opacity=".62"/>
+   <circle cx="151" cy="126" r="6" fill="var(--accent)" stroke="none"/></svg>
+    </div>
+    <div class="layout">
+      <aside><nav aria-label="本文目录"><span>本文目录</span><a href="#s1">方向信息什么时候能丢</a><a href="#s2">三种探针放在哪里</a><a href="#s3">球谐系数是哪一种光</a><a href="#s4">延伸阅读</a></nav></aside>
+      <article><p>我把笔记翻了一遍，发现自己给三张完全不同的图都写了“Probe 存光照”。过几天再看，还是说不清它们能不能互相替换。</p>
+<p>拿窗边的一本书做个小实验。书摊开一半，一页朝向窗户，另一页背着窗户。两页纸离得很近，颜色也一样，亮度却差了许多。如果附近的探针只存了一个 RGB，我该把这个值给哪一页？</p>
+<h2 id="s1">方向信息什么时候能丢</h2>
+<p>在空间中的一点，朝窗户看和朝天花板看，得到的入射辐亮度（Radiance）可以差很多。把这些方向的光投到一张法线为 n 的纸上，再加起来，就得到辐照度（Irradiance）。</p>
+<div class="equation"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><mi>E</mi><mo stretchy="false">(</mo><mi>n</mi><mo stretchy="false">)</mo><mo>=</mo><msub><mo>∫</mo><msup><mi mathvariant="normal">Ω</mi><mo>+</mo></msup></msub><msub><mi>L</mi><mi>i</mi></msub><mo stretchy="false">(</mo><mi>ω</mi><mo stretchy="false">)</mo><mtext> </mtext><mi>max</mi><mo>⁡</mo><mo stretchy="false">(</mo><mn>0</mn><mo separator="true">,</mo><mi>n</mi><mo>⋅</mo><mi>ω</mi><mo stretchy="false">)</mo><mtext> </mtext><mi mathvariant="normal">d</mi><mi>ω</mi></mrow><annotation encoding="application/x-tex">E(n)=\int_{\Omega^+} L_i(\omega)\,\max(0,n\cdot\omega)\,\mathrm d\omega</annotation></semantics></math></span></div>
+<p>假设窗户只占很小的一片立体角，贡献可以近似为一个方向。正对窗户时余弦是 1，转过 60° 后是 0.5，背过去就收不到这部分直射光了。换了法线，积分结果也跟着变。</p>
+<p>拿到 E 后，理想漫反射纸张反射出去的辐亮度还要乘反照率，再除以 π。这个 π 很容易算两遍，尤其是一个函数名里已经带着 Irradiance，下游又给它套了漫反射公式的时候。</p>
+<h2 id="s2">三种探针放在哪里</h2>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>名称</th>
+<th>探针放在哪儿</th>
+<th>谁会用它</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Radiosity Probe</td>
+<td>Surface Cache 对应的表面上</td>
+<td>附近的表面纹素，更新间接光</td>
+</tr>
+<tr>
+<td>Radiance Cache Probe</td>
+<td>世界空间的分级网格中</td>
+<td>需要估计远处来光的追踪过程</td>
+</tr>
+<tr>
+<td>Screen Probe</td>
+<td>当前视图可见的表面上</td>
+<td>屏幕上邻近的着色像素</td>
+</tr>
+</tbody></table></div>
+<p>世界空间探针画出来像一堆小球。我之前一直想知道射线到底会碰到哪个球。换成“在这个位置，沿这个方向查询缓存”就好理解了。小球标记了数据存放的位置。查询时还要选层级，找邻近探针，处理方向、距离与插值。把球当成房间里真实的相交几何，反倒绕远了。</p>
+<h2 id="s3">球谐系数是哪一种光</h2>
+<p>SH 是表示方向函数的一种办法。只看到一组系数，还得去看写入它的函数有没有做过余弦卷积。</p>
+<p>例如在 Radiosity 的一种实现里，先把几个探针的入射光投到低阶球谐基上。假定某个表面纹素已经选好了四个探针，权重也固定下来。可以把各阶系数按权重插值，再用这个纹素自己的法线做余弦积分。线性运算允许这样换顺序。</p>
+<p>反过来，如果四个值已经分别按探针自己的法线积成了 RGB，再去混这四个数，就很难恢复书页转过 60° 以后该有的变化。读到一次纹理采样时，我现在会特意把“用的是谁的法线”写在旁边。</p>
+<h2 id="s4">延伸阅读</h2>
+<ul>
+<li><a href="https://dev.epicgames.com/documentation/en-us/unreal-engine/lumen-global-illumination-and-reflections-in-unreal-engine">Epic · Lumen 全局光照与反射</a></li>
+<li><a href="https://advances.realtimerendering.com/s2022/SIGGRAPH2022-Advances-Lumen-Wright%20et%20al.pdf">Wright 等 · Lumen 中的世界空间缓存与 Final Gather</a></li>
+</ul>
+
+        <div class="neighbors"><a href="../surface-cache/" rel="prev"><small>← 上一篇</small>从一面红墙看 Surface Cache</a><a href="../screen-probes/" rel="next"><small>下一篇 →</small>Screen Probe 怎样还原每个像素的 GI</a></div>
+      </article>
+    </div>
+  </main>
+  <footer><a href="../../#articles">← 全部学习笔记</a><a href="#top">回到顶部 ↑</a></footer>
+</body>
+</html>

@@ -1,4 +1,6 @@
 import './style.css';
+import './notebook.css';
+import { setupSearch } from './search.js';
 import { rooms } from './gallery.js';
 import { icon } from './icons.js';
 
@@ -35,6 +37,8 @@ function pickQuality() {
 const lastImage = new Map();
 
 document.querySelectorAll('[data-icon]').forEach(node => node.innerHTML = icon(node.dataset.icon));
+setupSearch();
+document.querySelector('.writing-link').onclick = () => video?.pause();
 el('about').onclick = () => { video?.pause(); el('info').showModal(); };
 el('info').onclick = event => {
   if (event.target !== el('info')) return;
@@ -346,7 +350,7 @@ function renderStrip() {
   el('number').textContent = pad(index + 1) + ' / ' + pad(frameList.length);
 }
 
-function choose(item, autoplay = false) {
+function choose(item, autoplay = false, keepHash = false) {
   stopMedia();
   showMessage();
   active = item;
@@ -369,7 +373,7 @@ function choose(item, autoplay = false) {
   }
   document.title = 'Zoe · 移动端光线追踪 · ' + item.room.name;
   const hash = item === items[0] ? '' : '#' + item.id;
-  if (location.hash !== hash) history.replaceState(null, '', location.pathname + location.search + hash);
+  if (!keepHash && location.hash !== hash) history.replaceState(null, '', location.pathname + location.search + hash);
   setSplit(split === 0 || split === 100 ? savedSplit : split);
   delayedLoad();
   loadPreview(item);
@@ -404,7 +408,8 @@ el('expand').onclick = async () => {
 };
 document.addEventListener('fullscreenchange', updateScreen);
 document.addEventListener('keydown', event => {
-  if (el('info').open || event.ctrlKey || event.altKey || event.metaKey || event.target === timeline) return;
+  if (el('info').open || event.ctrlKey || event.altKey || event.metaKey || event.target.closest('input, #articles')) return;
+  if (screen.getBoundingClientRect().bottom < 0) return;
   if (event.key === 'Escape' && screen.classList.contains('wide')) el('expand').click();
   if (event.key === 'ArrowRight') advance(1);
   if (event.key === 'ArrowLeft') advance(-1);
@@ -414,8 +419,19 @@ document.addEventListener('keydown', event => {
   }
 });
 function followLink() {
+  if (location.hash === '#articles' || location.hash === '#top') {
+    if (!active) choose(items[0], false, true);
+    if (location.hash === '#articles') {
+      video?.pause();
+      document.title = 'Zoe · 渲染学习笔记';
+    } else {
+      document.title = 'Zoe · 移动端光线追踪 · ' + active.room.name;
+    }
+    return;
+  }
   const chosen = items.find(item => item.id === location.hash.slice(1)) || items[0];
   if (chosen !== active) choose(chosen);
+  else document.title = 'Zoe · 移动端光线追踪 · ' + active.room.name;
 }
 window.addEventListener('hashchange', followLink);
 setSplit(50);

@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ReSTIR 原理学习笔记（五）在 UE 里跟一帧 ReSTIR · Zoe</title>
+  <meta name="description" content="从 RenderLumenFinalGather 读到样本写回，看看 Lumen 和 NvRTX 各自给什么量打分。">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="ReSTIR 原理学习笔记（五）在 UE 里跟一帧 ReSTIR">
+  <meta property="og:description" content="从 RenderLumenFinalGather 读到样本写回，看看 Lumen 和 NvRTX 各自给什么量打分。">
+  <link rel="canonical" href="https://robin-zoe.github.io/notes/restir-in-ue/">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2040%2040%22%20fill%3D%22none%22%3E%0A%20%20%3Cg%20stroke%3D%22%23bb522e%22%20stroke-linejoin%3D%22round%22%20stroke-linecap%3D%22round%22%20stroke-width%3D%222.2%22%3E%0A%20%20%20%20%3Cpath%20d%3D%22m20%202%2017%2010-17%2010L3%2012Z%22%20fill%3D%22%23bb522e%22%20fill-opacity%3D%22.09%22%2F%3E%0A%20%20%20%20%3Cpath%20d%3D%22m3%2020%2017%2010%2017-10M3%2028l17%2010%2017-10%22%2F%3E%0A%20%20%20%20%3Cpath%20d%3D%22M20%202v20m-8.5-5%2017-10%22%2F%3E%0A%20%20%3C%2Fg%3E%0A%3C%2Fsvg%3E%0A">
+  <script>try{if(localStorage.getItem('zoe-skin')==='dark')document.documentElement.dataset.skin='dark'}catch{}</script>
+  <link rel="stylesheet" href="../reader.css">
+  <script src="../reader.js" defer></script>
+</head>
+<body>
+  <header><a class="brand" href="../../" aria-label="Zoe 主页"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" fill="none">
+  <g stroke="#bb522e" stroke-linejoin="round" stroke-linecap="round" stroke-width="2.2">
+    <path d="m20 2 17 10-17 10L3 12Z" fill="#bb522e" fill-opacity=".09"/>
+    <path d="m3 20 17 10 17-10M3 28l17 10 17-10"/>
+    <path d="M20 2v20m-8.5-5 17-10"/>
+  </g>
+</svg>
+Zoe</a>
+    <a href="../../#articles">学习笔记</a><button id="skin" type="button">深色模式</button></header>
+  <main>
+    <div class="hero">
+      <div><div class="byline">Zoe <span>/</span> <time datetime="2026-11-22">2026.11.22</time></div>
+        <h1><span>ReSTIR 原理学习笔记（五）</span>在 UE 里跟一帧 ReSTIR</h1></div>
+      <svg viewBox="0 0 300 200" aria-hidden="true" stroke="currentColor" stroke-width="1.2" fill="none" stroke-linejoin="round">
+    <pattern id="dots-3" width="12" height="12" patternUnits="userSpaceOnUse"><circle cx="6" cy="6" r=".7" stroke="none" fill="currentColor" opacity=".22"/></pattern>
+    <rect width="300" height="200" rx="9" fill="url(#dots-3)"/>
+    <path d="M1 12V1H12M288 1H299V12M1 188V199H12M288 199H299V188" opacity=".38"/>
+    <path d="M32 68H100L139 96H225 M35 168H137L170 143H265" stroke-width="1.7"/>
+   <path d="M39 35 68 68 98 168 174 96 220 143 247 47" stroke-dasharray="4 4"/>
+   <path d="M39 35 87 68 120 168 174 96 220 143 247 47" stroke="var(--accent)" stroke-width="1.9"/>
+   <path d="M68 57H87M98 181H120M82 53l5 4-5 4M115 177l5 4-5 4"/>
+   <circle cx="247" cy="47" r="15" fill="var(--accent)" fill-opacity=".13"/><circle cx="174" cy="96" r="11" stroke="var(--accent)" stroke-width="1.9"/>
+   <circle cx="39" cy="35" r="3.4" fill="var(--accent)" stroke="none"/><circle cx="87" cy="68" r="3.4" fill="var(--accent)" stroke="none"/><circle cx="120" cy="168" r="3.4" fill="var(--accent)" stroke="none"/><circle cx="174" cy="96" r="3.4" fill="var(--accent)" stroke="none"/><circle cx="220" cy="143" r="3.4" fill="var(--accent)" stroke="none"/><circle cx="247" cy="47" r="3.4" fill="var(--accent)" stroke="none"/></svg>
+    </div>
+    <div class="layout">
+      <aside><nav aria-label="本文目录"><span>本文目录</span><a href="#s1">在 Final Gather 处分开看</a><a href="#s2">同一个字段，前后两次含义</a><a href="#s3">复用时有没有重算整条光路</a><a href="#s4">换到 NVIDIA 的实现</a><a href="#s5">我会用哪几个值查错</a><a href="#s6">延伸阅读</a></nav></aside>
+      <article><p>把公式对到代码上时，我在一行赋值前停了很久。样本刚生成，<code>PDF</code> 存的是半球采样密度。隔了几行，里面装的却是光照亮度。再往下读，如果还按原来的意思理解这个字段，W 就怎么算都不对。</p>
+<p>这里对照两份实现。一份是 UE 5.7 中 Lumen 的实验性 ReSTIR Gather，另一份是带有 NVIDIA 采样间接光的 UE 分支。文中的入口以我读到的版本为准。</p>
+<h2 id="s1">在 Final Gather 处分开看</h2>
+<p>从 <code>LumenScreenProbeGather.cpp</code> 的 <code>RenderLumenFinalGather</code> 往下读。忽略与这个问题无关的分支，可以把几个入口记成下面这张表。</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>选择的路径</th>
+<th>入口</th>
+<th>主要工作</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>常用的屏幕探针路径</td>
+<td><code>RenderLumenScreenProbeGather</code></td>
+<td>放置、追踪和积分探针</td>
+</tr>
+<tr>
+<td>Lumen 的 ReSTIR 原型</td>
+<td><code>RenderLumenReSTIRGather</code></td>
+<td>维护屏幕上的蓄水池，复用间接光样本</td>
+</tr>
+<tr>
+<td>NvRTX 集成的采样间接光</td>
+<td><code>RenderSampledIndirectLighting</code></td>
+<td>按模式走 ReSTIR GI、ReSTIR PT 或独立的实时路径追踪</td>
+</tr>
+</tbody></table></div>
+<p>这里每一行都是一个选择。看到了 <code>RenderLumenFinalGather</code>，还不能确定自己跑了 ReSTIR。以原型为例，<code>r.Lumen.ReSTIRGather</code> 默认关闭，<code>UseReSTIRGather</code> 还会检查硬件光追与平台支持。带 NVIDIA 集成的版本还要看前面有没有走进采样间接光的分支。</p>
+<h2 id="s2">同一个字段，前后两次含义</h2>
+<p>打开 <code>LumenReSTIRGather.usf</code>，找到 <code>LumenInitialSamplingRGS</code>。光栅化已经提供了屏幕可见表面，射线从这里出发。沿一个半球方向追踪后，可以通过 Surface Cache 或适用的 Hit Lighting 路径取得光照。</p>
+<p>把赋值按发生顺序抄到纸上，我会给同一个字段起两个名字。</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>时刻</th>
+<th>代码里读到的量</th>
+<th>公式里的含义</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>生成方向</td>
+<td><code>HemisphereSample.w</code></td>
+<td>提议密度 q</td>
+</tr>
+<tr>
+<td>拿到追踪结果</td>
+<td><code>Luminance(OutgoingRadiance)</code></td>
+<td>标量评分 h</td>
+</tr>
+<tr>
+<td>候选入池</td>
+<td><code>TargetPDF / InitialSample.PDF</code></td>
+<td>权重 h / q</td>
+</tr>
+<tr>
+<td>存入选中样本</td>
+<td><code>Reservoir.Sample.PDF</code></td>
+<td>此时保存 h，用于后续合并</td>
+</tr>
+</tbody></table></div>
+<p>这条路径每个有效初始池只采一个方向。对一个正评分样本，忽略数值保护，M = 1，于是</p>
+<div class="equation"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><mi>W</mi><mo>=</mo><mfrac><mrow><mi>h</mi><mi mathvariant="normal">/</mi><mi>q</mi></mrow><mrow><mn>1</mn><mo>⋅</mo><mi>h</mi></mrow></mfrac><mo>=</mo><mfrac><mn>1</mn><mi>q</mi></mfrac></mrow><annotation encoding="application/x-tex">W = \frac{h/q}{1\cdot h} = \frac{1}{q}</annotation></semantics></math></span></div>
+<p>这个结果很有意思。既然 h 约掉了，为什么还要留着它？因为下一步 A 的池要和 B 的池比较。这个方向在自己的初始池里没有对手，到了相邻像素就有了。</p>
+<h2 id="s3">复用时有没有重算整条光路</h2>
+<p><code>TemporalResamplingCS</code> 尝试接入历史。<code>SpatialResamplingCS</code> 会检查邻居的深度和法线，并用 <code>CalculateJacobian</code> 处理连接的几何变化。两段实现并不完全对称，我读到的时间合并处把 Jacobian 取成了 1。</p>
+<p>空间合并有个很实用的小优化。先用同一个随机数预判邻居能不能替换当前样本。启用了相应遮挡测试、换元有效、邻居又确实可能胜出时，才值得多做一次屏幕空间遮挡检查。这个短距离检查有自己的覆盖范围，无法保证整条连接在屏幕外也畅通。</p>
+<p>走到 <code>UpsampleAndIntegrateCS</code>，可以看到样本携带的 RGB 与 W 一起使用，漫反射还要考虑接收面的法线和方向。<code>TemporalAccumulationCS</code> 处理的已经是光照信号。名字里同样有 Temporal，和前面的历史样本合并隔着一次求值。</p>
+<h2 id="s4">换到 NVIDIA 的实现</h2>
+<p>在 <code>SampledIndirectLighting.cpp</code> 里找生成初始候选、时间合并、空间合并和最终求值的调度。看 GI 的评分，我会跳到 <code>GetGISampleTargetPdfForSurface</code>。它从当前接收面重新看向二次点，评价相应的材质响应，与传来的辐亮度组合。对普通反射材质，可以直观理解为给“这束光落在这块材质上以后有多重要”打分。</p>
+<p>这就能解释为什么前一份实现直接拿辐亮度算亮度，而这里还要读 GBuffer。两边挑样本时使用的近似不同。把一边的评分直接拷到另一边，必须连同样本存的量和最后在哪儿乘材质一起检查，否则很容易把接收面的颜色乘两遍。</p>
+<p>切到 PT 后，还能在空间复用里找到<a href="../hybrid-shift/">前一篇的混合偏移</a>。而独立的 <code>RealTimePathTracer.usf</code> 是另一种模式。抓帧里找不到 PT 的重采样 Pass 时，先核对当前选的是哪一个。</p>
+<h2 id="s5">我会用哪几个值查错</h2>
+<p>固定一个像素，记下初始 q 和 h，确认第一轮 W 是否符合预期。让它只借一个邻居，检查来源 M、新评分和 Jacobian。再把选中的 RGB、W 与积分结果放在一起看。</p>
+<p>如果初始值已经不对，就留在采样阶段找单位和密度。如果只在借邻居后漏光，查新连接与可见性。如果池里的值一直很稳定，积分后才随粗糙度变亮，再看材质在哪儿参与了计算。这比在几个都叫 PDF 的变量之间来回跳容易得多。</p>
+<h2 id="s6">延伸阅读</h2>
+<ul>
+<li><a href="https://github.com/NVIDIA-RTX/RTXDI">NVIDIA · RTXDI 各种采样路径的示例</a></li>
+<li><a href="https://dev.epicgames.com/documentation/en-us/unreal-engine/lumen-technical-details-in-unreal-engine?application_version=5.7">Epic · Lumen 技术细节</a></li>
+<li><a href="https://research.nvidia.com/publication/2022-07_generalized-resampled-importance-sampling-foundations-restir">Lin 等 · GRIS</a></li>
+</ul>
+
+        <div class="neighbors"><a href="../hybrid-shift/" rel="prev"><small>← 上一篇</small>Path Tracing 里怎样复用一条路径</a></div>
+      </article>
+    </div>
+  </main>
+  <footer><a href="../../#articles">← 全部学习笔记</a><a href="#top">回到顶部 ↑</a></footer>
+</body>
+</html>

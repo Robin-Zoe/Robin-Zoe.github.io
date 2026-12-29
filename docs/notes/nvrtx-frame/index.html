@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>UE 与 NVIDIA 光线追踪学习笔记（一）在一帧里找到 NvRTX · Zoe</title>
+  <meta name="description" content="从一块已经画好的地板出发，辨认 GBuffer、光追场景和采样光照各自做了什么。">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="UE 与 NVIDIA 光线追踪学习笔记（一）在一帧里找到 NvRTX">
+  <meta property="og:description" content="从一块已经画好的地板出发，辨认 GBuffer、光追场景和采样光照各自做了什么。">
+  <link rel="canonical" href="https://robin-zoe.github.io/notes/nvrtx-frame/">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2040%2040%22%20fill%3D%22none%22%3E%0A%20%20%3Cg%20stroke%3D%22%23bb522e%22%20stroke-linejoin%3D%22round%22%20stroke-linecap%3D%22round%22%20stroke-width%3D%222.2%22%3E%0A%20%20%20%20%3Cpath%20d%3D%22m20%202%2017%2010-17%2010L3%2012Z%22%20fill%3D%22%23bb522e%22%20fill-opacity%3D%22.09%22%2F%3E%0A%20%20%20%20%3Cpath%20d%3D%22m3%2020%2017%2010%2017-10M3%2028l17%2010%2017-10%22%2F%3E%0A%20%20%20%20%3Cpath%20d%3D%22M20%202v20m-8.5-5%2017-10%22%2F%3E%0A%20%20%3C%2Fg%3E%0A%3C%2Fsvg%3E%0A">
+  <script>try{if(localStorage.getItem('zoe-skin')==='dark')document.documentElement.dataset.skin='dark'}catch{}</script>
+  <link rel="stylesheet" href="../reader.css">
+  <script src="../reader.js" defer></script>
+</head>
+<body>
+  <header><a class="brand" href="../../" aria-label="Zoe 主页"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" fill="none">
+  <g stroke="#bb522e" stroke-linejoin="round" stroke-linecap="round" stroke-width="2.2">
+    <path d="m20 2 17 10-17 10L3 12Z" fill="#bb522e" fill-opacity=".09"/>
+    <path d="m3 20 17 10 17-10M3 28l17 10 17-10"/>
+    <path d="M20 2v20m-8.5-5 17-10"/>
+  </g>
+</svg>
+Zoe</a>
+    <a href="../../#articles">学习笔记</a><button id="skin" type="button">深色模式</button></header>
+  <main>
+    <div class="hero">
+      <div><div class="byline">Zoe <span>/</span> <time datetime="2026-03-07">2026.03.07</time></div>
+        <h1><span>UE 与 NVIDIA 光线追踪学习笔记（一）</span>在一帧里找到 NvRTX</h1></div>
+      <svg viewBox="0 0 300 200" aria-hidden="true" stroke="currentColor" stroke-width="1.2" fill="none" stroke-linejoin="round">
+    <pattern id="dots-2" width="12" height="12" patternUnits="userSpaceOnUse"><circle cx="6" cy="6" r=".7" stroke="none" fill="currentColor" opacity=".22"/></pattern>
+    <rect width="300" height="200" rx="9" fill="url(#dots-2)"/>
+    <path d="M1 12V1H12M288 1H299V12M1 188V199H12M288 199H299V188" opacity=".38"/>
+    <path d="M35 145Q151 115 265 145L173 181Z" fill="var(--wash)"/>
+   <path d="M151 151L39 39" stroke-dasharray="3 4" opacity=".54"/><path d="M151 151L67 51" stroke-dasharray="3 4" opacity=".54"/><path d="M151 151L95 63" stroke-dasharray="3 4" opacity=".54"/><path d="M151 151L123 39" stroke-dasharray="3 4" opacity=".54"/><path d="M151 151L151 51" stroke-dasharray="3 4" opacity=".54"/><path d="M151 151L179 63" stroke-dasharray="3 4" opacity=".54"/><path d="M151 151L207 39" stroke-dasharray="3 4" opacity=".54"/><path d="M151 151L235 51" stroke-dasharray="3 4" opacity=".54"/><path d="M151 151L263 63" stroke-dasharray="3 4" opacity=".54"/>
+   <circle cx="39" cy="39" r="4" fill="var(--paper)"/><circle cx="67" cy="51" r="9" fill="var(--paper)"/><circle cx="95" cy="63" r="7" fill="var(--paper)"/><circle cx="123" cy="39" r="5" fill="var(--paper)"/><circle cx="151" cy="51" r="10" fill="var(--paper)"/><circle cx="179" cy="63" r="8" fill="var(--paper)"/><circle cx="207" cy="39" r="6" fill="var(--paper)"/><circle cx="235" cy="51" r="4" fill="var(--paper)"/><circle cx="263" cy="63" r="9" fill="var(--paper)"/>
+   <path d="M43 119 80 85 132 108 79 135Z" fill="var(--paper)"/><path d="M43 119V140L79 156 132 130V108 M79 135V156" fill="var(--wash)"/>
+   <path d="M207 113 228 74 256 105 237 147Z" fill="var(--accent)" fill-opacity=".13"/><path d="M207 113 256 105M228 74 237 147"/>
+   <path d="M222 168 151 151 179 63" stroke="var(--accent)" stroke-width="1.9"/><circle cx="179" cy="63" r="20" stroke="var(--accent)" stroke-width="1.9" stroke-dasharray="2 5"/>
+   <circle cx="151" cy="151" r="5" fill="var(--accent)" stroke="none"/><circle cx="179" cy="63" r="9" fill="var(--accent)" stroke="none"/></svg>
+    </div>
+    <div class="layout">
+      <aside><nav aria-label="本文目录"><span>本文目录</span><a href="#s1">第一个交点已经给了我</a><a href="#s2">一份场景，几种不同的问题</a><a href="#s3">从抓帧里认出一次派发</a><a href="#s4">延伸阅读</a></nav></aside>
+      <article><p>打开 NVIDIA 的 UE 分支，搜“RayTracing”，能跳到好几处发射射线的地方。搜“PathTracer”，又能找到不止一种路径追踪。光看文件名，我很难把它们拼成一帧。</p>
+<p>我给自己定了个很小的目标。选一个地板像素，弄清楚谁找到了它，谁给它选灯，谁又给它算了间接光。</p>
+<h2 id="s1">第一个交点已经给了我</h2>
+<p>在这里看的延迟渲染路径里，三角形已经经过光栅化。地板的深度、法线、粗糙度等信息可以从深度缓冲和 GBuffer 取得。用它们还原出来的表面点 P，相当于已经拿到了从相机看出去的第一个可见点。</p>
+<p>于是下面两句话可以同时成立。主可见性由光栅化确定，后面的光照计算又调用了 <code>DispatchRays</code>。派发的线程从屏幕坐标找到 P，接着从 P 朝灯、墙面或其他方向发射射线。</p>
+<p>我以前看到讲义里的“光栅化主射线”，一直想找那次从相机发出的 <code>TraceRay</code>。顺着 Shader 最开头对场景深度的读取往回走，答案反而更直接。</p>
+<h2 id="s2">一份场景，几种不同的问题</h2>
+<p>硬件光追给了我查几何的办法。NvRTX 是集成了一组 NVIDIA 图形技术的 UE 分支。RTXDI 是采样光照相关的开发套件，里面能用到 ReSTIR 这一系列重采样方法。这几个名字放在一张图上时，指的东西大小差得挺远。</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>我在 P 想查什么</th>
+<th>可以找的入口</th>
+<th>结果往哪里走</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>哪盏灯值得查可见性</td>
+<td><code>RenderSampledDirectLighting</code></td>
+<td>直接光的采样与求值</td>
+</tr>
+<tr>
+<td>反弹过来的光怎样估计</td>
+<td><code>RenderSampledIndirectLighting</code></td>
+<td>间接漫反射、高光等信号</td>
+</tr>
+<tr>
+<td>这一帧的噪点怎样处理</td>
+<td>降噪器接入处</td>
+<td>重建后的光照信号</td>
+</tr>
+</tbody></table></div>
+<p>这些入口来自我阅读的 NvRTX 集成。换到 UE 原生分支，不能仅凭同名的光追开关就推断这些 Pass 也会执行。</p>
+<h2 id="s3">从抓帧里认出一次派发</h2>
+<p>假设在事件列表里看到 <code>ShadeSamples</code>。名字很宽泛，我通常会点开它的输入。读到了候选光源记录、表面数据、灯光缓冲，又输出漫反射和高光纹理，这就很像对选中样本做最终求值的地方。</p>
+<p>回到 C++，可以从 <code>SampledDirectLighting.cpp</code> 里的着色器注册找到 <code>EvaluateSampledDI.usf</code>。再往前翻它读的 Reservoir 是谁写的，比从一大段构建 TLAS 的代码一直追到这里省事得多。</p>
+<p>还要分清“能搜到”和“本帧执行了”。同一套源码里可以同时有 Lumen、采样间接光和单独的路径追踪器。打开一个场景，具体走到哪一支，要看视图的选择条件和真正发出去的工作。</p>
+<h2 id="s4">延伸阅读</h2>
+<ul>
+<li><a href="https://developer.nvidia.com/game-engines/unreal-engine/rtx-branch">NVIDIA · Unreal Engine 的 RTX 分支</a></li>
+<li><a href="https://github.com/NVIDIA-RTX/RTXDI">NVIDIA · RTXDI SDK 与示例</a></li>
+</ul>
+
+        <div class="neighbors"><a href="../lumen-reflections/" rel="prev"><small>← 上一篇</small>窗户移出屏幕，倒影由谁接手</a><a href="../many-lights/" rel="next"><small>下一篇 →</small>RTXDI 怎么从许多灯里选一盏</a></div>
+      </article>
+    </div>
+  </main>
+  <footer><a href="../../#articles">← 全部学习笔记</a><a href="#top">回到顶部 ↑</a></footer>
+</body>
+</html>

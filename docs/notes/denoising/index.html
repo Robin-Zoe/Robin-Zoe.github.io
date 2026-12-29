@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>UE 与 NVIDIA 光线追踪学习笔记（四）给 NRD 的倒影还缺什么 · Zoe</title>
+  <meta name="description" content="地板没动，倒影里的人却走了。只拿最终颜色和地板的运动向量，历史该怎么找？">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="UE 与 NVIDIA 光线追踪学习笔记（四）给 NRD 的倒影还缺什么">
+  <meta property="og:description" content="地板没动，倒影里的人却走了。只拿最终颜色和地板的运动向量，历史该怎么找？">
+  <link rel="canonical" href="https://robin-zoe.github.io/notes/denoising/">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2040%2040%22%20fill%3D%22none%22%3E%0A%20%20%3Cg%20stroke%3D%22%23bb522e%22%20stroke-linejoin%3D%22round%22%20stroke-linecap%3D%22round%22%20stroke-width%3D%222.2%22%3E%0A%20%20%20%20%3Cpath%20d%3D%22m20%202%2017%2010-17%2010L3%2012Z%22%20fill%3D%22%23bb522e%22%20fill-opacity%3D%22.09%22%2F%3E%0A%20%20%20%20%3Cpath%20d%3D%22m3%2020%2017%2010%2017-10M3%2028l17%2010%2017-10%22%2F%3E%0A%20%20%20%20%3Cpath%20d%3D%22M20%202v20m-8.5-5%2017-10%22%2F%3E%0A%20%20%3C%2Fg%3E%0A%3C%2Fsvg%3E%0A">
+  <script>try{if(localStorage.getItem('zoe-skin')==='dark')document.documentElement.dataset.skin='dark'}catch{}</script>
+  <link rel="stylesheet" href="../reader.css">
+  <script src="../reader.js" defer></script>
+</head>
+<body>
+  <header><a class="brand" href="../../" aria-label="Zoe 主页"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" fill="none">
+  <g stroke="#bb522e" stroke-linejoin="round" stroke-linecap="round" stroke-width="2.2">
+    <path d="m20 2 17 10-17 10L3 12Z" fill="#bb522e" fill-opacity=".09"/>
+    <path d="m3 20 17 10 17-10M3 28l17 10 17-10"/>
+    <path d="M20 2v20m-8.5-5 17-10"/>
+  </g>
+</svg>
+Zoe</a>
+    <a href="../../#articles">学习笔记</a><button id="skin" type="button">深色模式</button></header>
+  <main>
+    <div class="hero">
+      <div><div class="byline">Zoe <span>/</span> <time datetime="2026-06-20">2026.06.20</time></div>
+        <h1><span>UE 与 NVIDIA 光线追踪学习笔记（四）</span>给 NRD 的倒影还缺什么</h1></div>
+      <svg viewBox="0 0 300 200" aria-hidden="true" stroke="currentColor" stroke-width="1.2" fill="none" stroke-linejoin="round">
+    <pattern id="dots-2" width="12" height="12" patternUnits="userSpaceOnUse"><circle cx="6" cy="6" r=".7" stroke="none" fill="currentColor" opacity=".22"/></pattern>
+    <rect width="300" height="200" rx="9" fill="url(#dots-2)"/>
+    <path d="M1 12V1H12M288 1H299V12M1 188V199H12M288 199H299V188" opacity=".38"/>
+    <path d="M35 145Q151 115 265 145L173 181Z" fill="var(--wash)"/>
+   <path d="M151 151L39 39" stroke-dasharray="3 4" opacity=".54"/><path d="M151 151L67 51" stroke-dasharray="3 4" opacity=".54"/><path d="M151 151L95 63" stroke-dasharray="3 4" opacity=".54"/><path d="M151 151L123 39" stroke-dasharray="3 4" opacity=".54"/><path d="M151 151L151 51" stroke-dasharray="3 4" opacity=".54"/><path d="M151 151L179 63" stroke-dasharray="3 4" opacity=".54"/><path d="M151 151L207 39" stroke-dasharray="3 4" opacity=".54"/><path d="M151 151L235 51" stroke-dasharray="3 4" opacity=".54"/><path d="M151 151L263 63" stroke-dasharray="3 4" opacity=".54"/>
+   <circle cx="39" cy="39" r="4" fill="var(--paper)"/><circle cx="67" cy="51" r="9" fill="var(--paper)"/><circle cx="95" cy="63" r="7" fill="var(--paper)"/><circle cx="123" cy="39" r="5" fill="var(--paper)"/><circle cx="151" cy="51" r="10" fill="var(--paper)"/><circle cx="179" cy="63" r="8" fill="var(--paper)"/><circle cx="207" cy="39" r="6" fill="var(--paper)"/><circle cx="235" cy="51" r="4" fill="var(--paper)"/><circle cx="263" cy="63" r="9" fill="var(--paper)"/>
+   <path d="M43 119 80 85 132 108 79 135Z" fill="var(--paper)"/><path d="M43 119V140L79 156 132 130V108 M79 135V156" fill="var(--wash)"/>
+   <path d="M207 113 228 74 256 105 237 147Z" fill="var(--accent)" fill-opacity=".13"/><path d="M207 113 256 105M228 74 237 147"/>
+   <path d="M222 168 151 151 179 63" stroke="var(--accent)" stroke-width="1.9"/><circle cx="179" cy="63" r="20" stroke="var(--accent)" stroke-width="1.9" stroke-dasharray="2 5"/>
+   <circle cx="151" cy="151" r="5" fill="var(--accent)" stroke="none"/><circle cx="179" cy="63" r="9" fill="var(--accent)" stroke="none"/></svg>
+    </div>
+    <div class="layout">
+      <aside><nav aria-label="本文目录"><span>本文目录</span><a href="#s1">这一次有两个距离</a><a href="#s2">历史留多久</a><a href="#s3">把画面停在哪一步</a><a href="#s4">延伸阅读</a></nav></aside>
+      <article><p>相机固定，地板静止，一个人从镜头左侧走到右侧。把反射关掉，地板上的一块砖连续几帧都没动。打开反射，同一块砖里先是鞋子，过一会儿又变回了墙。</p>
+<p>如果用这块砖的速度去找上一帧，它会指回原地。把历史颜色放心地混进来，鞋子后面就可能拖出一道影子。</p>
+<h2 id="s1">这一次有两个距离</h2>
+<p>从相机到地板，是主表面在视图里的深度。从地板沿反射方向到鞋面，是反射射线的命中距离。两段距离的起点不同。人走过来时，第一段可以完全不变，第二段却从几米突然缩短到几十厘米。</p>
+<p>在 NRD（NVIDIA Real-Time Denoisers）的接入文档里，除了带噪声的信号，我会特意核对下面几件输入。</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>输入</th>
+<th>要核对的细节</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>ViewZ</td>
+<td>是视空间的线性深度吗，远近和单位对吗</td>
+</tr>
+<tr>
+<td>Normal、Roughness</td>
+<td>法线处于哪个空间，粗糙度如何编码</td>
+</tr>
+<tr>
+<td>Motion Vectors</td>
+<td>从当前帧指向哪一帧，单位是像素、UV 还是世界距离</td>
+</tr>
+<tr>
+<td>Hit Distance</td>
+<td>对应哪一段射线，如何处理未命中，是否已按所用算法的要求归一化</td>
+</tr>
+</tbody></table></div>
+<p>不同算法的打包方式并不通用。接 REBLUR 和 RELAX 时，我会分别看它们的前端打包函数。把一张看上去“灰度挺正常”的距离图交给另一套解码，画面也许还能动，却很难从结果看出参数哪里错了。</p>
+<h2 id="s2">历史留多久</h2>
+<p>把反射粗糙度拉高，同一像素可能接收到更宽一片方向的光。倒影边界变软，邻域里的历史也可能更有用。换成一面平整镜子，几像素的重投影误差就足以让两根窗棂叠在一起。</p>
+<p>在 RELAX 这类时空降噪流程里，我会分别看重投影、历史修正和空间滤波。几何关系变化太大时，历史需要少用或舍弃。新露出来的区域没多少历史，这时只能更多依赖当前帧和可用的邻居。粗糙度与距离能辅助判断，也无法完整描述镜中人物的运动。</p>
+<h2 id="s3">把画面停在哪一步</h2>
+<p>如果原始反射信号里鞋子已经缺了一半，先查动态几何和采样。如果原始信号里的鞋子位置对，开了时间累积才留下尾巴，先看重投影和历史长度。若只在最后一次空间滤波后越过了地板边缘，就看深度和法线权重。</p>
+<p>还有一层容易混。ReSTIR 可以把上一帧选中的灯或路径当作当前候选。降噪器复用的是已经算过的光照信号。关闭其中一种历史，另一种仍可能在起作用。</p>
+<h2 id="s4">延伸阅读</h2>
+<ul>
+<li><a href="https://github.com/NVIDIA-RTX/NRD">NVIDIA · NRD 的输入约定、REBLUR 与 RELAX</a></li>
+<li><a href="https://developer.nvidia.com/game-engines/unreal-engine/rtx-branch">NVIDIA · NvRTX</a></li>
+</ul>
+
+        <div class="neighbors"><a href="../opacity/" rel="prev"><small>← 上一篇</small>叶子上的洞，交给谁来判断</a><a href="../path-tracing/" rel="next"><small>下一篇 →</small>从 Path Tracing 的一次弹射说起</a></div>
+      </article>
+    </div>
+  </main>
+  <footer><a href="../../#articles">← 全部学习笔记</a><a href="#top">回到顶部 ↑</a></footer>
+</body>
+</html>

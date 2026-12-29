@@ -4,24 +4,25 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <meta name="theme-color" content="#f8f7f2">
-    <meta name="description" content="Zoe 的 UE5 移动端光线追踪作品。拖动分界线，对比同一机位的光栅化与光线追踪阴影、地面反射和动态角色倒影。">
-    <meta property="og:title" content="Zoe · 移动端光线追踪">
-    <meta property="og:description" content="在三个室内场景中，拖动分界线查看光追反射与阴影。">
+    <meta name="description" content="Zoe 的 UE5 渲染作品和学习笔记。对比三个室内场景的光追阴影与反射，阅读 Ray Tracing、Lumen、NvRTX 和 ReSTIR 的原理与实现。">
+    <meta property="og:title" content="Zoe · 移动端光线追踪与渲染学习笔记">
+    <meta property="og:description" content="在三个室内场景中对比光追反射与阴影，阅读 UE5、Lumen、NvRTX 和 ReSTIR 学习笔记。">
     <meta property="og:image" content="https://robin-zoe.github.io/media/club-02-rt.webp">
     <meta property="og:type" content="website">
     <link rel="icon" href="./assets/mark-DwkY7er_.svg" type="image/svg+xml">
-    <title>Zoe · 移动端光线追踪</title>
+    <title>Zoe · 移动端光线追踪与渲染学习笔记</title>
     <script>
       try { if (localStorage.getItem('zoe-skin') === 'dark') document.documentElement.dataset.skin = 'dark'; } catch {}
     </script>
-    <script type="module" crossorigin src="./assets/gallery-fkGT_kEb.js"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-BFnjacoU.css">
+    <script type="module" crossorigin src="./assets/gallery-D1PECD3j.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-CkzCdYhm.css">
   </head>
   <body>
     <header>
       <div class="wrap bar">
         <a class="signature" href="./" aria-label="Zoe 主页"><img src="data:image/svg+xml,%3csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2040%2040'%20fill='none'%3e%3cg%20stroke='%23bb522e'%20stroke-linejoin='round'%20stroke-linecap='round'%20stroke-width='2.2'%3e%3cpath%20d='m20%202%2017%2010-17%2010L3%2012Z'%20fill='%23bb522e'%20fill-opacity='.09'/%3e%3cpath%20d='m3%2020%2017%2010%2017-10M3%2028l17%2010%2017-10'/%3e%3cpath%20d='M20%202v20m-8.5-5%2017-10'/%3e%3c/g%3e%3c/svg%3e" alt="" width="31" height="31">Zoe</a>
         <nav aria-label="网站导航">
+          <a href="#articles" class="writing-link">学习笔记</a>
           <button id="about" aria-haspopup="dialog">作品说明</button>
           <a href="https://github.com/Robin-Zoe" target="_blank" rel="noopener noreferrer">GitHub <span data-icon="external"></span></a>
           <span class="separator"></span>
@@ -85,6 +86,143 @@
         </div>
       </section>
       <noscript>请启用 JavaScript 来查看交互式对比。</noscript>
+      <section id="articles" aria-labelledby="journalTitle">
+        <div class="journal-top">
+          <div>
+            <div class="journal-heading"><h2 id="journalTitle">学习笔记</h2><span lang="en">Notes</span></div>
+            <p id="noteCount" aria-live="polite">2025.07 — 2026.11　·　17 篇</p>
+          </div>
+          <form class="finder" role="search" id="finder">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15.5 15.5 6 6"/></svg>
+            <input id="query" type="search" aria-label="搜索学习笔记" placeholder="搜索标题、正文或函数名" autocomplete="off" spellcheck="false" maxlength="100">
+            <kbd aria-hidden="true">/</kbd>
+            <button id="clearQuery" type="reset" aria-label="清空搜索" hidden data-icon="close"></button>
+          </form>
+        </div>
+        <div id="noteIndex"><div class="series">
+    <figure class="plate"><svg viewBox="0 0 300 200" aria-hidden="true" stroke="currentColor" stroke-width="1.2" fill="none" stroke-linejoin="round">
+    <pattern id="dots-0" width="12" height="12" patternUnits="userSpaceOnUse"><circle cx="6" cy="6" r=".7" stroke="none" fill="currentColor" opacity=".22"/></pattern>
+    <rect width="300" height="200" rx="9" fill="url(#dots-0)"/>
+    <path d="M1 12V1H12M288 1H299V12M1 188V199H12M288 199H299V188" opacity=".38"/>
+    <path d="M35 143 148 90 277 133 156 186Z" fill="var(--wash)"/>
+   <path d="M76 129 112 108 148 123 111 145Z M76 129V69L112 48 148 63V123 M76 69 111 85 148 63M111 85V145 M112 48V108" stroke-dasharray="4 4"/>
+   <path d="M80 126 112 55 139 122Z" fill="var(--accent)" fill-opacity=".13"/><path d="M80 126 112 110 139 122M112 110V55"/>
+   <circle cx="204" cy="100" r="40" fill="var(--paper)"/>
+   <ellipse cx="204" cy="100" rx="40" ry="14"/><ellipse cx="204" cy="100" rx="18" ry="40"/>
+   <path d="M34 46 108 93 166 88 267 33" stroke="var(--accent)" stroke-width="1.9"/><path d="m257 33 10 0-5 9" stroke="var(--accent)" stroke-width="1.9"/>
+   <circle cx="34" cy="46" r="3.4" fill="var(--accent)" stroke="none"/><circle cx="108" cy="93" r="3.4" fill="var(--accent)" stroke="none"/><circle cx="166" cy="88" r="3.4" fill="var(--accent)" stroke="none"/></svg><figcaption><b>01</b>Ray Tracing</figcaption></figure>
+    <div><a class="note-row" data-slug="first-ray" href="./notes/first-ray/">
+      <time datetime="2025-07-12">2025.07.12</time>
+      <span class="note-copy"><span class="note-name"><span>UE5 Ray Tracing 学习笔记（一）</span>从地板上的一个像素发射射线</span><span class="note-blurb">把相机、深度和法线放回同一张图，算出地板里那扇窗户的位置。</span></span>
+      <svg viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.6" fill="none" aria-hidden="true"><path d="M3 12h17m-7-7 7 7-7 7"/></svg>
+    </a><a class="note-row" data-slug="acceleration" href="./notes/acceleration/">
+      <time datetime="2025-08-09">2025.08.09</time>
+      <span class="note-copy"><span class="note-name"><span>UE5 Ray Tracing 学习笔记（二）</span>一把椅子要建几份 BLAS</span><span class="note-blurb">从一排相同的椅子，到一只在动的手，跟一遍 UE 收集实例和更新几何的过程。</span></span>
+      <svg viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.6" fill="none" aria-hidden="true"><path d="M3 12h17m-7-7 7 7-7 7"/></svg>
+    </a><a class="note-row" data-slug="hit-groups" href="./notes/hit-groups/">
+      <time datetime="2025-09-14">2025.09.14</time>
+      <span class="note-copy"><span class="note-name"><span>UE5 Ray Tracing 学习笔记（三）</span>SBT 怎么找到命中点的材质</span><span class="note-blurb">一张椅面、一条椅腿，算清 Hit Group 的索引，再用重心坐标把 UV 找回来。</span></span>
+      <svg viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.6" fill="none" aria-hidden="true"><path d="M3 12h17m-7-7 7 7-7 7"/></svg>
+    </a><a class="note-row" data-slug="shadow-rays" href="./notes/shadow-rays/">
+      <time datetime="2025-10-18">2025.10.18</time>
+      <span class="note-copy"><span class="note-name"><span>UE5 Ray Tracing 学习笔记（四）</span>阴影射线为什么可以提前停</span><span class="note-blurb">把一片有孔的叶子放在墙前，看看 Any Hit 的调用顺序会怎样影响结果。</span></span>
+      <svg viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.6" fill="none" aria-hidden="true"><path d="M3 12h17m-7-7 7 7-7 7"/></svg>
+    </a></div></div>
+<div class="series">
+    <figure class="plate"><svg viewBox="0 0 300 200" aria-hidden="true" stroke="currentColor" stroke-width="1.2" fill="none" stroke-linejoin="round">
+    <pattern id="dots-1" width="12" height="12" patternUnits="userSpaceOnUse"><circle cx="6" cy="6" r=".7" stroke="none" fill="currentColor" opacity=".22"/></pattern>
+    <rect width="300" height="200" rx="9" fill="url(#dots-1)"/>
+    <path d="M1 12V1H12M288 1H299V12M1 188V199H12M288 199H299V188" opacity=".38"/>
+    <path d="M39 127 151 87 261 127 151 173Z" fill="var(--wash)"/>
+   <path d="M39 127V52L151 14 261 52V127 M151 14V87M39 52 151 96 261 52M151 96V173" stroke-dasharray="4 4"/>
+   <circle cx="151" cy="64" r="4" fill="var(--paper)"/><circle cx="194" cy="80" r="4" fill="var(--paper)"/><circle cx="237" cy="96" r="4" fill="var(--paper)"/><circle cx="108" cy="80" r="4" fill="var(--paper)"/><circle cx="151" cy="96" r="4" fill="var(--paper)"/><circle cx="194" cy="112" r="4" fill="var(--paper)"/><circle cx="65" cy="96" r="4" fill="var(--paper)"/><circle cx="108" cy="112" r="4" fill="var(--paper)"/><circle cx="151" cy="128" r="4" fill="var(--paper)"/><circle cx="151" cy="94" r="4" fill="var(--paper)"/><circle cx="194" cy="110" r="4" fill="var(--paper)"/><circle cx="237" cy="126" r="4" fill="var(--paper)"/><circle cx="108" cy="110" r="4" fill="var(--paper)"/><circle cx="151" cy="126" r="4" fill="var(--paper)"/><circle cx="194" cy="142" r="4" fill="var(--paper)"/><circle cx="65" cy="126" r="4" fill="var(--paper)"/><circle cx="108" cy="142" r="4" fill="var(--paper)"/><circle cx="151" cy="158" r="4" fill="var(--paper)"/><circle cx="151" cy="124" r="4" fill="var(--paper)"/><circle cx="194" cy="140" r="4" fill="var(--paper)"/><circle cx="237" cy="156" r="4" fill="var(--paper)"/><circle cx="108" cy="140" r="4" fill="var(--paper)"/><circle cx="151" cy="156" r="4" fill="var(--paper)"/><circle cx="194" cy="172" r="4" fill="var(--paper)"/><circle cx="65" cy="156" r="4" fill="var(--paper)"/><circle cx="108" cy="172" r="4" fill="var(--paper)"/><circle cx="151" cy="188" r="4" fill="var(--paper)"/>
+   <circle cx="151" cy="126" r="16" fill="var(--accent)" fill-opacity=".13"/>
+   <path d="M151 126l44.0 0.0" stroke="var(--accent)" stroke-width="1.9" stroke-opacity=".62"/><path d="M151 126l40.2 17.9" stroke="var(--accent)" stroke-width="1.9" stroke-opacity=".62"/><path d="M151 126l29.4 32.8" stroke="var(--accent)" stroke-width="1.9" stroke-opacity=".62"/><path d="M151 126l13.5 41.9" stroke="var(--accent)" stroke-width="1.9" stroke-opacity=".62"/><path d="M151 126l-4.8 43.7" stroke="var(--accent)" stroke-width="1.9" stroke-opacity=".62"/><path d="M151 126l-22.2 38.0" stroke="var(--accent)" stroke-width="1.9" stroke-opacity=".62"/><path d="M151 126l-35.8 25.6" stroke="var(--accent)" stroke-width="1.9" stroke-opacity=".62"/><path d="M151 126l-43.1 8.8" stroke="var(--accent)" stroke-width="1.9" stroke-opacity=".62"/><path d="M151 126l-43.0 -9.5" stroke="var(--accent)" stroke-width="1.9" stroke-opacity=".62"/><path d="M151 126l-35.3 -26.2" stroke="var(--accent)" stroke-width="1.9" stroke-opacity=".62"/><path d="M151 126l-21.6 -38.3" stroke="var(--accent)" stroke-width="1.9" stroke-opacity=".62"/><path d="M151 126l-4.1 -43.8" stroke="var(--accent)" stroke-width="1.9" stroke-opacity=".62"/><path d="M151 126l14.2 -41.7" stroke="var(--accent)" stroke-width="1.9" stroke-opacity=".62"/><path d="M151 126l29.9 -32.3" stroke="var(--accent)" stroke-width="1.9" stroke-opacity=".62"/><path d="M151 126l40.5 -17.3" stroke="var(--accent)" stroke-width="1.9" stroke-opacity=".62"/>
+   <circle cx="151" cy="126" r="6" fill="var(--accent)" stroke="none"/></svg><figcaption><b>02</b>Lumen</figcaption></figure>
+    <div><a class="note-row" data-slug="surface-cache" href="./notes/surface-cache/">
+      <time datetime="2025-11-08">2025.11.08</time>
+      <span class="note-copy"><span class="note-name"><span>UE5 Lumen 学习笔记（一）</span>从一面红墙看 Surface Cache</span><span class="note-blurb">为什么射线明明打中了墙，倒影里却是一块黑？从 Card 的摆放读到光照图集。</span></span>
+      <svg viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.6" fill="none" aria-hidden="true"><path d="M3 12h17m-7-7 7 7-7 7"/></svg>
+    </a><a class="note-row" data-slug="radiance" href="./notes/radiance/">
+      <time datetime="2025-12-13">2025.12.13</time>
+      <span class="note-copy"><span class="note-name"><span>UE5 Lumen 学习笔记（二）</span>探针里存的到底是哪一种光</span><span class="note-blurb">用同一扇窗照亮两个朝向不同的面，区分 Radiance、Irradiance 和三种 Probe。</span></span>
+      <svg viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.6" fill="none" aria-hidden="true"><path d="M3 12h17m-7-7 7 7-7 7"/></svg>
+    </a><a class="note-row" data-slug="screen-probes" href="./notes/screen-probes/">
+      <time datetime="2026-01-11">2026.01.11</time>
+      <span class="note-copy"><span class="note-name"><span>UE5 Lumen 学习笔记（三）</span>Screen Probe 怎样还原每个像素的 GI</span><span class="note-blurb">桌面和地板挤在同一个屏幕分块里时，附近的像素还能共用一个探针吗？</span></span>
+      <svg viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.6" fill="none" aria-hidden="true"><path d="M3 12h17m-7-7 7 7-7 7"/></svg>
+    </a><a class="note-row" data-slug="lumen-reflections" href="./notes/lumen-reflections/">
+      <time datetime="2026-02-15">2026.02.15</time>
+      <span class="note-copy"><span class="note-name"><span>UE5 Lumen 学习笔记（四）</span>窗户移出屏幕，倒影由谁接手</span><span class="note-blurb">沿着一条未命中的反射射线，分清 Screen Trace、距离场、硬件光追和 Hit Lighting。</span></span>
+      <svg viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.6" fill="none" aria-hidden="true"><path d="M3 12h17m-7-7 7 7-7 7"/></svg>
+    </a></div></div>
+<div class="series">
+    <figure class="plate"><svg viewBox="0 0 300 200" aria-hidden="true" stroke="currentColor" stroke-width="1.2" fill="none" stroke-linejoin="round">
+    <pattern id="dots-2" width="12" height="12" patternUnits="userSpaceOnUse"><circle cx="6" cy="6" r=".7" stroke="none" fill="currentColor" opacity=".22"/></pattern>
+    <rect width="300" height="200" rx="9" fill="url(#dots-2)"/>
+    <path d="M1 12V1H12M288 1H299V12M1 188V199H12M288 199H299V188" opacity=".38"/>
+    <path d="M35 145Q151 115 265 145L173 181Z" fill="var(--wash)"/>
+   <path d="M151 151L39 39" stroke-dasharray="3 4" opacity=".54"/><path d="M151 151L67 51" stroke-dasharray="3 4" opacity=".54"/><path d="M151 151L95 63" stroke-dasharray="3 4" opacity=".54"/><path d="M151 151L123 39" stroke-dasharray="3 4" opacity=".54"/><path d="M151 151L151 51" stroke-dasharray="3 4" opacity=".54"/><path d="M151 151L179 63" stroke-dasharray="3 4" opacity=".54"/><path d="M151 151L207 39" stroke-dasharray="3 4" opacity=".54"/><path d="M151 151L235 51" stroke-dasharray="3 4" opacity=".54"/><path d="M151 151L263 63" stroke-dasharray="3 4" opacity=".54"/>
+   <circle cx="39" cy="39" r="4" fill="var(--paper)"/><circle cx="67" cy="51" r="9" fill="var(--paper)"/><circle cx="95" cy="63" r="7" fill="var(--paper)"/><circle cx="123" cy="39" r="5" fill="var(--paper)"/><circle cx="151" cy="51" r="10" fill="var(--paper)"/><circle cx="179" cy="63" r="8" fill="var(--paper)"/><circle cx="207" cy="39" r="6" fill="var(--paper)"/><circle cx="235" cy="51" r="4" fill="var(--paper)"/><circle cx="263" cy="63" r="9" fill="var(--paper)"/>
+   <path d="M43 119 80 85 132 108 79 135Z" fill="var(--paper)"/><path d="M43 119V140L79 156 132 130V108 M79 135V156" fill="var(--wash)"/>
+   <path d="M207 113 228 74 256 105 237 147Z" fill="var(--accent)" fill-opacity=".13"/><path d="M207 113 256 105M228 74 237 147"/>
+   <path d="M222 168 151 151 179 63" stroke="var(--accent)" stroke-width="1.9"/><circle cx="179" cy="63" r="20" stroke="var(--accent)" stroke-width="1.9" stroke-dasharray="2 5"/>
+   <circle cx="151" cy="151" r="5" fill="var(--accent)" stroke="none"/><circle cx="179" cy="63" r="9" fill="var(--accent)" stroke="none"/></svg><figcaption><b>03</b>NVIDIA RTX</figcaption></figure>
+    <div><a class="note-row" data-slug="nvrtx-frame" href="./notes/nvrtx-frame/">
+      <time datetime="2026-03-07">2026.03.07</time>
+      <span class="note-copy"><span class="note-name"><span>UE 与 NVIDIA 光线追踪学习笔记（一）</span>在一帧里找到 NvRTX</span><span class="note-blurb">从一块已经画好的地板出发，辨认 GBuffer、光追场景和采样光照各自做了什么。</span></span>
+      <svg viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.6" fill="none" aria-hidden="true"><path d="M3 12h17m-7-7 7 7-7 7"/></svg>
+    </a><a class="note-row" data-slug="many-lights" href="./notes/many-lights/">
+      <time datetime="2026-04-11">2026.04.11</time>
+      <span class="note-copy"><span class="note-name"><span>UE 与 NVIDIA 光线追踪学习笔记（二）</span>RTXDI 怎么从许多灯里选一盏</span><span class="note-blurb">一间大厅挂了上百盏灯。只打算发很少的阴影射线，机会应该给谁？</span></span>
+      <svg viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.6" fill="none" aria-hidden="true"><path d="M3 12h17m-7-7 7 7-7 7"/></svg>
+    </a><a class="note-row" data-slug="opacity" href="./notes/opacity/">
+      <time datetime="2026-05-16">2026.05.16</time>
+      <span class="note-copy"><span class="note-name"><span>UE 与 NVIDIA 光线追踪学习笔记（三）</span>叶子上的洞，交给谁来判断</span><span class="note-blurb">把 Any Hit、Opacity Micromap 和 SER 放到同一片树林里看，分清它们各自省在哪儿。</span></span>
+      <svg viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.6" fill="none" aria-hidden="true"><path d="M3 12h17m-7-7 7 7-7 7"/></svg>
+    </a><a class="note-row" data-slug="denoising" href="./notes/denoising/">
+      <time datetime="2026-06-20">2026.06.20</time>
+      <span class="note-copy"><span class="note-name"><span>UE 与 NVIDIA 光线追踪学习笔记（四）</span>给 NRD 的倒影还缺什么</span><span class="note-blurb">地板没动，倒影里的人却走了。只拿最终颜色和地板的运动向量，历史该怎么找？</span></span>
+      <svg viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.6" fill="none" aria-hidden="true"><path d="M3 12h17m-7-7 7 7-7 7"/></svg>
+    </a></div></div>
+<div class="series">
+    <figure class="plate"><svg viewBox="0 0 300 200" aria-hidden="true" stroke="currentColor" stroke-width="1.2" fill="none" stroke-linejoin="round">
+    <pattern id="dots-3" width="12" height="12" patternUnits="userSpaceOnUse"><circle cx="6" cy="6" r=".7" stroke="none" fill="currentColor" opacity=".22"/></pattern>
+    <rect width="300" height="200" rx="9" fill="url(#dots-3)"/>
+    <path d="M1 12V1H12M288 1H299V12M1 188V199H12M288 199H299V188" opacity=".38"/>
+    <path d="M32 68H100L139 96H225 M35 168H137L170 143H265" stroke-width="1.7"/>
+   <path d="M39 35 68 68 98 168 174 96 220 143 247 47" stroke-dasharray="4 4"/>
+   <path d="M39 35 87 68 120 168 174 96 220 143 247 47" stroke="var(--accent)" stroke-width="1.9"/>
+   <path d="M68 57H87M98 181H120M82 53l5 4-5 4M115 177l5 4-5 4"/>
+   <circle cx="247" cy="47" r="15" fill="var(--accent)" fill-opacity=".13"/><circle cx="174" cy="96" r="11" stroke="var(--accent)" stroke-width="1.9"/>
+   <circle cx="39" cy="35" r="3.4" fill="var(--accent)" stroke="none"/><circle cx="87" cy="68" r="3.4" fill="var(--accent)" stroke="none"/><circle cx="120" cy="168" r="3.4" fill="var(--accent)" stroke="none"/><circle cx="174" cy="96" r="3.4" fill="var(--accent)" stroke="none"/><circle cx="220" cy="143" r="3.4" fill="var(--accent)" stroke="none"/><circle cx="247" cy="47" r="3.4" fill="var(--accent)" stroke="none"/></svg><figcaption><b>04</b>ReSTIR</figcaption></figure>
+    <div><a class="note-row" data-slug="path-tracing" href="./notes/path-tracing/">
+      <time datetime="2026-07-12">2026.07.12</time>
+      <span class="note-copy"><span class="note-name"><span>ReSTIR 原理学习笔记（一）</span>从 Path Tracing 的一次弹射说起</span><span class="note-blurb">算一算白墙把光反射到桌面时，余弦、反照率和采样密度各自乘在了哪里。</span></span>
+      <svg viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.6" fill="none" aria-hidden="true"><path d="M3 12h17m-7-7 7 7-7 7"/></svg>
+    </a><a class="note-row" data-slug="ris" href="./notes/ris/">
+      <time datetime="2026-08-16">2026.08.16</time>
+      <span class="note-copy"><span class="note-name"><span>ReSTIR 原理学习笔记（二）</span>两盏灯算清 RIS 和蓄水池的 W</span><span class="note-blurb">一盏灯被墙挡住，为什么还给它很大权重？拖动滑块，看看选灯概率与最终亮度的关系。</span></span>
+      <svg viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.6" fill="none" aria-hidden="true"><path d="M3 12h17m-7-7 7 7-7 7"/></svg>
+    </a><a class="note-row" data-slug="reuse" href="./notes/reuse/">
+      <time datetime="2026-09-12">2026.09.12</time>
+      <span class="note-copy"><span class="note-name"><span>ReSTIR 原理学习笔记（三）</span>邻居选中的样本，搬过来还值多少</span><span class="note-blurb">从一个只剩 Y、W、M 的蓄水池出发，推一次合并权重，再看窗框两边为什么会漏光。</span></span>
+      <svg viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.6" fill="none" aria-hidden="true"><path d="M3 12h17m-7-7 7 7-7 7"/></svg>
+    </a><a class="note-row" data-slug="hybrid-shift" href="./notes/hybrid-shift/">
+      <time datetime="2026-10-18">2026.10.18</time>
+      <span class="note-copy"><span class="note-name"><span>ReSTIR 原理学习笔记（四）</span>Path Tracing 里怎样复用一条路径</span><span class="note-blurb">邻居从镜子里看到了灯，我沿着它的路径也能看到吗？拆开随机数重放和顶点重连。</span></span>
+      <svg viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.6" fill="none" aria-hidden="true"><path d="M3 12h17m-7-7 7 7-7 7"/></svg>
+    </a><a class="note-row" data-slug="restir-in-ue" href="./notes/restir-in-ue/">
+      <time datetime="2026-11-22">2026.11.22</time>
+      <span class="note-copy"><span class="note-name"><span>ReSTIR 原理学习笔记（五）</span>在 UE 里跟一帧 ReSTIR</span><span class="note-blurb">从 RenderLumenFinalGather 读到样本写回，看看 Lumen 和 NvRTX 各自给什么量打分。</span></span>
+      <svg viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.6" fill="none" aria-hidden="true"><path d="M3 12h17m-7-7 7 7-7 7"/></svg>
+    </a></div></div></div>
+        <div id="noResults" hidden>
+          <p>没有找到相关笔记。换个关键词，或试试 BLAS、探针、蓄水池。</p>
+          <button type="reset" form="finder">查看全部笔记</button>
+        </div>
+        <a class="back-top" href="#top">回到顶部 ↑</a>
+      </section>
     </main>
     <footer class="wrap">
       <span>© Zoe</span>

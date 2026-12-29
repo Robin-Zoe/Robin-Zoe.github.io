@@ -1,0 +1,66 @@
+#articles { margin-top: clamp(56px, 8vw, 108px); padding-top: clamp(32px, 4.2vw, 62px); border-top: 1px solid var(--line); scroll-margin-top: 12px; }
+.journal-top, .journal-heading, .finder, .note-row { display: flex; align-items: center; }
+.journal-top { justify-content: space-between; gap: 22px; padding-bottom: 28px; }
+.journal-heading { align-items: baseline; gap: 16px; }
+.journal-heading h2 { font: bold clamp(36px, 3.45vw, 52px)/1.2 var(--serif); letter-spacing: -.04em; }
+.journal-heading span { font: italic 24px Georgia, serif; color: var(--accent); }
+#noteCount { color: var(--secondary); margin-top: 11px; font-size: 13px; font-variant-numeric: tabular-nums; }
+.finder { gap: 12px; width: min(355px, 42%); padding: 0 16px; height: 48px; color: var(--secondary); border: 1px solid var(--line); border-radius: 30px; background: color-mix(in srgb, var(--paper), var(--wash) 55%); }
+.finder:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 10%, transparent); }
+.finder input { border: none; background: none; flex: 1; min-width: 0; color: var(--ink); outline: none; font-size: 15px; cursor: text; padding: 0; height: 100%; }
+.finder input::placeholder { color: var(--muted); }
+.finder input::-webkit-search-cancel-button { display: none; }
+.finder kbd { border: 1px solid var(--line); border-radius: 6px; padding: 1px 6px; background: var(--paper); font: 13px/1.45 monospace; }
+#clearQuery { width: 32px; height: 38px; margin-right: -7px; }
+.series { border-top: 1px solid var(--line); display: grid; grid-template-columns: 25% 1fr; gap: 5%; padding: 18px 0; }
+.plate { align-self: start; margin: 24px 0; position: sticky; top: 28px; }
+.plate svg { display: block; width: 100%; aspect-ratio: 3/2; color: var(--ink); }
+.plate figcaption { display: flex; gap: 14px; align-items: baseline; margin-top: 12px; font: 12px/1.6 ui-monospace, Consolas, monospace; letter-spacing: .055em; text-transform: uppercase; }
+.plate b { color: var(--accent); font-weight: 500; }
+.note-row { gap: clamp(12px, 2vw, 28px); padding: 27px 0; justify-content: flex-start; }
+.note-row:not([hidden]) ~ .note-row { border-top: 1px solid var(--line); }
+.note-row time { font: 13px/1.5 ui-monospace, Consolas, monospace; font-variant-numeric: tabular-nums; color: var(--secondary); flex-shrink: 0; }
+.note-copy { flex: 1; }
+.note-name { display: block; font: 600 clamp(16px, 1.35vw, 20px)/1.55 var(--serif); text-wrap: pretty; }
+.note-blurb { display: block; margin-top: 7px; color: var(--secondary); font-size: 14px; line-height: 1.75; }
+.note-row svg { width: 22px; flex-shrink: 0; transition: transform .18s; }
+.note-row:hover, .note-row:focus-visible, .writing-link:hover, .back-top:hover, #noResults button { color: var(--accent); }
+.note-row:hover svg { transform: translateX(4px); }
+.back-top { padding: 18px 0; color: var(--secondary); display: flex; width: fit-content; margin: 0 0 18px auto; font-size: 14px; }
+#noResults { text-align: center; padding: 80px 10px; border-top: 1px solid var(--line); }
+#noResults button { padding: 15px; }
+@media (max-width: 1000px) {
+  .series { grid-template-columns: 21% 1fr; gap: 4%; }
+  .plate figcaption { font-size: 10px; gap: 8px; }
+  .note-row { display: grid; grid-template-columns: 1fr auto; gap: 5px 12px; padding: 20px 0; }
+  .note-copy { grid-column: 1; }
+  .note-row svg { grid-area: 1 / 2 / 3; }
+}
+@media (max-width: 760px) {
+  .journal-top { display: block; padding-bottom: 22px; }
+  .journal-heading h2 { font-size: 33px; }
+  .journal-heading span { font-size: 20px; }
+  .finder { width: 100%; margin-top: 20px; height: 45px; }
+  .finder input { font-size: 16px; }
+  .finder kbd { display: none; }
+  .series { display: block; padding: 0; }
+  .plate { position: static; display: flex; align-items: center; justify-content: space-between; margin: 14px 0 0; }
+  .plate svg { width: 88px; order: 2; }
+  .plate figcaption { margin: 0; font-size: 12px; }
+  .note-row time { font-size: 12px; }
+  .note-name { font-size: 18px; }
+  .note-name > span { display: block; color: var(--secondary); font-size: 14px; font-weight: 400; margin-bottom: 3px; }
+  .note-row svg { width: 17px; }
+  .note-row { gap: 6px 9px; }
+  .note-blurb { font-size: 13px; }
+}
+@media (max-width: 520px) {
+  .bar nav { gap: 13px; font-size: 13px; }
+  .bar nav a .icon { display: none; }
+  .bar .signature { font-size: 26px; }
+}
+@media (max-width: 380px) {
+  .bar .signature img { display: none; }
+  .bar nav { gap: 9px; font-size: 12px; }
+  .bar .signature { font-size: 23px; }
+}

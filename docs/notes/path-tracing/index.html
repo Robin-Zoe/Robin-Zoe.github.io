@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ReSTIR 原理学习笔记（一）从 Path Tracing 的一次弹射说起 · Zoe</title>
+  <meta name="description" content="算一算白墙把光反射到桌面时，余弦、反照率和采样密度各自乘在了哪里。">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="ReSTIR 原理学习笔记（一）从 Path Tracing 的一次弹射说起">
+  <meta property="og:description" content="算一算白墙把光反射到桌面时，余弦、反照率和采样密度各自乘在了哪里。">
+  <link rel="canonical" href="https://robin-zoe.github.io/notes/path-tracing/">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2040%2040%22%20fill%3D%22none%22%3E%0A%20%20%3Cg%20stroke%3D%22%23bb522e%22%20stroke-linejoin%3D%22round%22%20stroke-linecap%3D%22round%22%20stroke-width%3D%222.2%22%3E%0A%20%20%20%20%3Cpath%20d%3D%22m20%202%2017%2010-17%2010L3%2012Z%22%20fill%3D%22%23bb522e%22%20fill-opacity%3D%22.09%22%2F%3E%0A%20%20%20%20%3Cpath%20d%3D%22m3%2020%2017%2010%2017-10M3%2028l17%2010%2017-10%22%2F%3E%0A%20%20%20%20%3Cpath%20d%3D%22M20%202v20m-8.5-5%2017-10%22%2F%3E%0A%20%20%3C%2Fg%3E%0A%3C%2Fsvg%3E%0A">
+  <script>try{if(localStorage.getItem('zoe-skin')==='dark')document.documentElement.dataset.skin='dark'}catch{}</script>
+  <link rel="stylesheet" href="../reader.css">
+  <script src="../reader.js" defer></script>
+</head>
+<body>
+  <header><a class="brand" href="../../" aria-label="Zoe 主页"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" fill="none">
+  <g stroke="#bb522e" stroke-linejoin="round" stroke-linecap="round" stroke-width="2.2">
+    <path d="m20 2 17 10-17 10L3 12Z" fill="#bb522e" fill-opacity=".09"/>
+    <path d="m3 20 17 10 17-10M3 28l17 10 17-10"/>
+    <path d="M20 2v20m-8.5-5 17-10"/>
+  </g>
+</svg>
+Zoe</a>
+    <a href="../../#articles">学习笔记</a><button id="skin" type="button">深色模式</button></header>
+  <main>
+    <div class="hero">
+      <div><div class="byline">Zoe <span>/</span> <time datetime="2026-07-12">2026.07.12</time></div>
+        <h1><span>ReSTIR 原理学习笔记（一）</span>从 Path Tracing 的一次弹射说起</h1></div>
+      <svg viewBox="0 0 300 200" aria-hidden="true" stroke="currentColor" stroke-width="1.2" fill="none" stroke-linejoin="round">
+    <pattern id="dots-3" width="12" height="12" patternUnits="userSpaceOnUse"><circle cx="6" cy="6" r=".7" stroke="none" fill="currentColor" opacity=".22"/></pattern>
+    <rect width="300" height="200" rx="9" fill="url(#dots-3)"/>
+    <path d="M1 12V1H12M288 1H299V12M1 188V199H12M288 199H299V188" opacity=".38"/>
+    <path d="M32 68H100L139 96H225 M35 168H137L170 143H265" stroke-width="1.7"/>
+   <path d="M39 35 68 68 98 168 174 96 220 143 247 47" stroke-dasharray="4 4"/>
+   <path d="M39 35 87 68 120 168 174 96 220 143 247 47" stroke="var(--accent)" stroke-width="1.9"/>
+   <path d="M68 57H87M98 181H120M82 53l5 4-5 4M115 177l5 4-5 4"/>
+   <circle cx="247" cy="47" r="15" fill="var(--accent)" fill-opacity=".13"/><circle cx="174" cy="96" r="11" stroke="var(--accent)" stroke-width="1.9"/>
+   <circle cx="39" cy="35" r="3.4" fill="var(--accent)" stroke="none"/><circle cx="87" cy="68" r="3.4" fill="var(--accent)" stroke="none"/><circle cx="120" cy="168" r="3.4" fill="var(--accent)" stroke="none"/><circle cx="174" cy="96" r="3.4" fill="var(--accent)" stroke="none"/><circle cx="220" cy="143" r="3.4" fill="var(--accent)" stroke="none"/><circle cx="247" cy="47" r="3.4" fill="var(--accent)" stroke="none"/></svg>
+    </div>
+    <div class="layout">
+      <aside><nav aria-label="本文目录"><span>本文目录</span><a href="#s1">第一个方向从哪里来</a><a href="#s2">桌面这一步恰好能约掉</a><a href="#s3">墙上还有一盏很小的灯</a><a href="#s4">延伸阅读</a></nav></aside>
+      <article><p>我刚开始看 ReSTIR PT 时，最容易卡住的一行是把路径贡献除以一串 PDF。路径上已经乘过几次材质颜色了，为什么还要一路除下去？</p>
+<p>先把复用放到一边，拿一张木桌和一面白墙，写一个只有两次散射的路径追踪器。</p>
+<h2 id="s1">第一个方向从哪里来</h2>
+<p>相机看见桌面 P。我们希望知道从 P 朝眼睛离开的光。暂且不算自发光和透射，把观察方向固定住，反射项可以写成</p>
+<div class="equation"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><msub><mi>L</mi><mi>o</mi></msub><mo stretchy="false">(</mo><mi>P</mi><mo stretchy="false">)</mo><mo>=</mo><msub><mo>∫</mo><msup><mi mathvariant="normal">Ω</mi><mo>+</mo></msup></msub><munder><munder><mrow><msub><mi>L</mi><mi>i</mi></msub><mo stretchy="false">(</mo><mi>P</mi><mo separator="true">,</mo><mi>ω</mi><mo stretchy="false">)</mo><msub><mi>f</mi><mi>r</mi></msub><mo stretchy="false">(</mo><mi>P</mi><mo separator="true">,</mo><mi>ω</mi><mo separator="true">,</mo><msub><mi>ω</mi><mi>o</mi></msub><mo stretchy="false">)</mo><mi>cos</mi><mo>⁡</mo><mi>θ</mi></mrow><mo stretchy="true">⏟</mo></munder><mrow><mi>F</mi><mo stretchy="false">(</mo><mi>ω</mi><mo stretchy="false">)</mo></mrow></munder><mtext> </mtext><mi mathvariant="normal">d</mi><mi>ω</mi></mrow><annotation encoding="application/x-tex">L_o(P)=\int_{\Omega^+} \underbrace{L_i(P,\omega) f_r(P,\omega,\omega_o)\cos\theta}_{F(\omega)}\,\mathrm d\omega</annotation></semantics></math></span></div>
+<p>一个方向能带来多少光，取决于沿这个方向看到了什么，桌面会把其中多少送进眼睛，还有方向与表面法线的夹角。这里把三项的乘积合记成 F，它可以是 RGB。</p>
+<p>按密度 q 抽一个方向，单个样本的估计值是 F 除以 q。要是直接对抽到的 F 求平均，采样更密的方向在结果里占的份额就更大。除以 q，恰好能把求期望时带进来的密度消掉。</p>
+<div class="equation"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><msub><mi mathvariant="double-struck">E</mi><mrow><mi>ω</mi><mo>∼</mo><mi>q</mi></mrow></msub><mtext> ⁣</mtext><mrow><mo fence="true">[</mo><mfrac><mrow><mi>F</mi><mo stretchy="false">(</mo><mi>ω</mi><mo stretchy="false">)</mo></mrow><mrow><mi>q</mi><mo stretchy="false">(</mo><mi>ω</mi><mo stretchy="false">)</mo></mrow></mfrac><mo fence="true">]</mo></mrow><mo>=</mo><msub><mo>∫</mo><msup><mi mathvariant="normal">Ω</mi><mo>+</mo></msup></msub><mi>q</mi><mo stretchy="false">(</mo><mi>ω</mi><mo stretchy="false">)</mo><mfrac><mrow><mi>F</mi><mo stretchy="false">(</mo><mi>ω</mi><mo stretchy="false">)</mo></mrow><mrow><mi>q</mi><mo stretchy="false">(</mo><mi>ω</mi><mo stretchy="false">)</mo></mrow></mfrac><mtext> </mtext><mi mathvariant="normal">d</mi><mi>ω</mi></mrow><annotation encoding="application/x-tex">\mathbb E_{\omega\sim q}\!\left[\frac{F(\omega)}{q(\omega)}\right]
+=\int_{\Omega^+} q(\omega)\frac{F(\omega)}{q(\omega)}\,\mathrm d\omega</annotation></semantics></math></span></div>
+<p>这里要求有贡献的地方有机会被采到。连续方向上的 q 是相对于立体角的密度，不能直接把它当成抽一张扑克牌的概率。</p>
+<h2 id="s2">桌面这一步恰好能约掉</h2>
+<p>如果桌面是理想漫反射，反照率为 0.6，BRDF 为 0.6/π。用余弦加权半球采样，q 恰好等于 cos θ / π。这一步留给路径的因子很简单。</p>
+<div class="equation"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><mfrac><mrow><msub><mi>f</mi><mi>r</mi></msub><mi>cos</mi><mo>⁡</mo><mi>θ</mi></mrow><mi>q</mi></mfrac><mo>=</mo><mfrac><mrow><mo stretchy="false">(</mo><mn>0.6</mn><mi mathvariant="normal">/</mi><mi>π</mi><mo stretchy="false">)</mo><mi>cos</mi><mo>⁡</mo><mi>θ</mi></mrow><mrow><mi>cos</mi><mo>⁡</mo><mi>θ</mi><mi mathvariant="normal">/</mi><mi>π</mi></mrow></mfrac><mo>=</mo><mn>0.6</mn></mrow><annotation encoding="application/x-tex">\frac{f_r\cos\theta}{q}=\frac{(0.6/\pi)\cos\theta}{\cos\theta/\pi}=0.6</annotation></semantics></math></span></div>
+<p>接着打到白墙 Q。假设墙的反照率是 0.8，也按同样的方法选方向，最后打到一块辐亮度为 10 的发光面。这一条样本路径的结果就是 0.6 × 0.8 × 10 = 4.8。这里为了好算只取一个颜色通道，也没在途中额外采灯。</p>
+<p>代码里的 <code>throughput</code> 就是走到当前位置为止，前面那些因子连乘的结果。这条路径走到墙时是 0.6，离开墙时是 0.48。换成粗糙金属，通常就没有这么巧的约分了。</p>
+<h2 id="s3">墙上还有一盏很小的灯</h2>
+<p>完全按材质选方向，很可能连续许多次都碰不到那块发光面。于是到了墙上，可以专门从光源采一个点，检查连接有没有被挡住，这就是常说的下一事件估计（NEE）。</p>
+<p>麻烦是按材质继续走也可能撞到同一块灯板。如果两种方式都把这条直接光路径算足一次，就会重复计数。多重重要性采样（MIS）让不同策略分担同一份贡献。两种方法各抽一次，用平衡启发式时，对同一个方向有</p>
+<div class="equation"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><msub><mi>m</mi><mn>1</mn></msub><mo stretchy="false">(</mo><mi>ω</mi><mo stretchy="false">)</mo><mo>=</mo><mfrac><mrow><msub><mi>q</mi><mn>1</mn></msub><mo stretchy="false">(</mo><mi>ω</mi><mo stretchy="false">)</mo></mrow><mrow><msub><mi>q</mi><mn>1</mn></msub><mo stretchy="false">(</mo><mi>ω</mi><mo stretchy="false">)</mo><mo>+</mo><msub><mi>q</mi><mn>2</mn></msub><mo stretchy="false">(</mo><mi>ω</mi><mo stretchy="false">)</mo></mrow></mfrac><mo separator="true">,</mo><mspace width="2em"/><msub><mi>m</mi><mn>2</mn></msub><mo stretchy="false">(</mo><mi>ω</mi><mo stretchy="false">)</mo><mo>=</mo><mn>1</mn><mo>−</mo><msub><mi>m</mi><mn>1</mn></msub><mo stretchy="false">(</mo><mi>ω</mi><mo stretchy="false">)</mo></mrow><annotation encoding="application/x-tex">m_1(\omega)=\frac{q_1(\omega)}{q_1(\omega)+q_2(\omega)},\qquad m_2(\omega)=1-m_1(\omega)</annotation></semantics></math></span></div>
+<p>我在这里记过一处很有用的订正。加起来等于 1 的是<strong>同一个方向上各策略的分配权重</strong>。两种策略各自在整个域上归一化，它们在某一个方向的密度相加，没理由恰好等于 1。</p>
+<h2 id="s4">延伸阅读</h2>
+<ul>
+<li><a href="https://www.pbr-book.org/4ed/Light_Transport_I_Surface_Reflection/A_Better_Path_Tracer">PBRT 第四版 · A Better Path Tracer</a></li>
+<li><a href="https://www.pbr-book.org/4ed/Monte_Carlo_Integration/Improving_Efficiency">PBRT 第四版 · Improving Efficiency</a></li>
+</ul>
+
+        <div class="neighbors"><a href="../denoising/" rel="prev"><small>← 上一篇</small>给 NRD 的倒影还缺什么</a><a href="../ris/" rel="next"><small>下一篇 →</small>两盏灯算清 RIS 和蓄水池的 W</a></div>
+      </article>
+    </div>
+  </main>
+  <footer><a href="../../#articles">← 全部学习笔记</a><a href="#top">回到顶部 ↑</a></footer>
+</body>
+</html>

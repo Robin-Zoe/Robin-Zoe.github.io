@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ReSTIR 原理学习笔记（四）Path Tracing 里怎样复用一条路径 · Zoe</title>
+  <meta name="description" content="邻居从镜子里看到了灯，我沿着它的路径也能看到吗？拆开随机数重放和顶点重连。">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="ReSTIR 原理学习笔记（四）Path Tracing 里怎样复用一条路径">
+  <meta property="og:description" content="邻居从镜子里看到了灯，我沿着它的路径也能看到吗？拆开随机数重放和顶点重连。">
+  <link rel="canonical" href="https://robin-zoe.github.io/notes/hybrid-shift/">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2040%2040%22%20fill%3D%22none%22%3E%0A%20%20%3Cg%20stroke%3D%22%23bb522e%22%20stroke-linejoin%3D%22round%22%20stroke-linecap%3D%22round%22%20stroke-width%3D%222.2%22%3E%0A%20%20%20%20%3Cpath%20d%3D%22m20%202%2017%2010-17%2010L3%2012Z%22%20fill%3D%22%23bb522e%22%20fill-opacity%3D%22.09%22%2F%3E%0A%20%20%20%20%3Cpath%20d%3D%22m3%2020%2017%2010%2017-10M3%2028l17%2010%2017-10%22%2F%3E%0A%20%20%20%20%3Cpath%20d%3D%22M20%202v20m-8.5-5%2017-10%22%2F%3E%0A%20%20%3C%2Fg%3E%0A%3C%2Fsvg%3E%0A">
+  <script>try{if(localStorage.getItem('zoe-skin')==='dark')document.documentElement.dataset.skin='dark'}catch{}</script>
+  <link rel="stylesheet" href="../reader.css">
+  <script src="../reader.js" defer></script>
+</head>
+<body>
+  <header><a class="brand" href="../../" aria-label="Zoe 主页"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" fill="none">
+  <g stroke="#bb522e" stroke-linejoin="round" stroke-linecap="round" stroke-width="2.2">
+    <path d="m20 2 17 10-17 10L3 12Z" fill="#bb522e" fill-opacity=".09"/>
+    <path d="m3 20 17 10 17-10M3 28l17 10 17-10"/>
+    <path d="M20 2v20m-8.5-5 17-10"/>
+  </g>
+</svg>
+Zoe</a>
+    <a href="../../#articles">学习笔记</a><button id="skin" type="button">深色模式</button></header>
+  <main>
+    <div class="hero">
+      <div><div class="byline">Zoe <span>/</span> <time datetime="2026-10-18">2026.10.18</time></div>
+        <h1><span>ReSTIR 原理学习笔记（四）</span>Path Tracing 里怎样复用一条路径</h1></div>
+      <svg viewBox="0 0 300 200" aria-hidden="true" stroke="currentColor" stroke-width="1.2" fill="none" stroke-linejoin="round">
+    <pattern id="dots-3" width="12" height="12" patternUnits="userSpaceOnUse"><circle cx="6" cy="6" r=".7" stroke="none" fill="currentColor" opacity=".22"/></pattern>
+    <rect width="300" height="200" rx="9" fill="url(#dots-3)"/>
+    <path d="M1 12V1H12M288 1H299V12M1 188V199H12M288 199H299V188" opacity=".38"/>
+    <path d="M32 68H100L139 96H225 M35 168H137L170 143H265" stroke-width="1.7"/>
+   <path d="M39 35 68 68 98 168 174 96 220 143 247 47" stroke-dasharray="4 4"/>
+   <path d="M39 35 87 68 120 168 174 96 220 143 247 47" stroke="var(--accent)" stroke-width="1.9"/>
+   <path d="M68 57H87M98 181H120M82 53l5 4-5 4M115 177l5 4-5 4"/>
+   <circle cx="247" cy="47" r="15" fill="var(--accent)" fill-opacity=".13"/><circle cx="174" cy="96" r="11" stroke="var(--accent)" stroke-width="1.9"/>
+   <circle cx="39" cy="35" r="3.4" fill="var(--accent)" stroke="none"/><circle cx="87" cy="68" r="3.4" fill="var(--accent)" stroke="none"/><circle cx="120" cy="168" r="3.4" fill="var(--accent)" stroke="none"/><circle cx="174" cy="96" r="3.4" fill="var(--accent)" stroke="none"/><circle cx="220" cy="143" r="3.4" fill="var(--accent)" stroke="none"/><circle cx="247" cy="47" r="3.4" fill="var(--accent)" stroke="none"/></svg>
+    </div>
+    <div class="layout">
+      <aside><nav aria-label="本文目录"><span>本文目录</span><a href="#s1">GI 可以从一个二次点说起</a><a href="#s2">镜面顶点不能随便接</a><a href="#s3">在中间找一个接头</a><a href="#s4">一条路径真要存下每个顶点吗</a><a href="#s5">延伸阅读</a></nav></aside>
+      <article><p>现在有两块紧挨着的地砖。A 是哑光的，B 像镜子一样光滑。A 抽到一条很漂亮的路径，先打到墙上一个被太阳晒亮的点，再把光带回相机。</p>
+<p>如果想把这个样本给 B，最省事的办法是从 B 连到同一个墙面点。可站在相机的位置看，B 这块镜子明明应该映出天花板。连得上墙，不等于光能沿这条路反射进相机。</p>
+<h2 id="s1">GI 可以从一个二次点说起</h2>
+<p>把可见表面记成 A，第二个交点记成 Q。常见的 ReSTIR GI 实现会记录 Q 的位置、法线，以及从 Q 返回的辐亮度等信息。邻居 B 想用它时，可以构造新的方向 B→Q，重新评价 B 的材质响应与几何关系。</p>
+<p>这里藏着两个不同的假设。B 到 Q 之间有没有新遮挡？Q 朝 A 的出射光换成朝 B 的方向后，还能不能沿用？一面漫反射白墙对方向没那么敏感。换成玻璃展柜，第二个问题就很棘手。为新连接打一条阴影射线只能回答第一个。</p>
+<h2 id="s2">镜面顶点不能随便接</h2>
+<p>理想镜面的出射方向由入射方向和法线确定。把眼睛的位置、镜面位置定下来，下一段该往哪走也差不多定下来了。硬拉一条线去旧交点，落在允许方向以外，贡献为零。</p>
+<p>一个办法是把当时用来采样的随机数留下。到了 B，把同一串随机数交给 B 处的 BSDF 采样器，让它按自己的法线和材质重新选方向。即使随机数一样，生成的方向也可以不同。</p>
+<p>这样一直重放到最后，当然也可能错过原本很难找到的亮区。要保住那段好不容易找到的路径，得找一个合适的位置接上去。</p>
+<h2 id="s3">在中间找一个接头</h2>
+<p>我把一个带重连点的例子画成两行。相机到首个可见表面的那段省略了。</p>
+<pre><code class="language-text">来源路径      A  →  U   →  Q  →  T  →  灯
+目标路径      B  →  U′  →  Q  →  T  →  灯
+              └─ 重放 ─┘  └── 共用后段 ──┘
+</code></pre>
+<p>从 B 出发重放前半段，射线实际打到 U′。在 U′ 停止随机延续，尝试连接旧路径上选定的 Q。这个新方向要在 U′ 处重新评价，连接边的几何、遮挡和换元因子也得处理。Q 后面那段才有机会继续用。</p>
+<p>我读到的 <code>ComputeHybridShift</code> 还会判断，新路径在对应的位置是否仍满足连接条件。原来是两个相距较远的粗糙表面，重放后变成贴在一起的两个点，或者中间多了一面镜子，直接套用旧权重就有问题。映射失败的候选可以得到零权重。</p>
+<h2 id="s4">一条路径真要存下每个顶点吗</h2>
+<p>在这份 NvRTX 实现里，翻开 <code>ReSTIRPTHybridShift.ush</code>，先认几个量就够了。</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>记录</th>
+<th>重建时拿它做什么</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>RandomSeed</code>、<code>RandomIndex</code></td>
+<td>找回那一段随机数序列</td>
+</tr>
+<tr>
+<td>路径长度、<code>RcVertexLength</code></td>
+<td>知道要重放多远，在哪里尝试连接</td>
+</tr>
+<tr>
+<td>重连顶点及后段携带的光照信息</td>
+<td>评价新连接，复用后段的贡献</td>
+</tr>
+</tbody></table></div>
+<p>紧凑记录省下了按像素保存整串顶点的带宽。代价是邻居拿到记录，还得真的去追踪前面几段。只要这条路径含有重放工作，一次邻域复用就不能按“读一张历史纹理”来估算开销。</p>
+<p>回到那两块地砖。B 要是沿镜面方向先看见天花板，就让它真的走到天花板，再问能不能从那里接回旧路径。需要保留的是那条有价值的光路中仍然成立的部分。</p>
+<h2 id="s5">延伸阅读</h2>
+<ul>
+<li><a href="https://research.nvidia.com/publication/2022-07_generalized-resampled-importance-sampling-foundations-restir">Lin 等 · Generalized Resampled Importance Sampling，含 ReSTIR PT</a></li>
+<li><a href="https://github.com/NVIDIA-RTX/RTXDI">NVIDIA · RTXDI SDK</a></li>
+</ul>
+
+        <div class="neighbors"><a href="../reuse/" rel="prev"><small>← 上一篇</small>邻居选中的样本，搬过来还值多少</a><a href="../restir-in-ue/" rel="next"><small>下一篇 →</small>在 UE 里跟一帧 ReSTIR</a></div>
+      </article>
+    </div>
+  </main>
+  <footer><a href="../../#articles">← 全部学习笔记</a><a href="#top">回到顶部 ↑</a></footer>
+</body>
+</html>

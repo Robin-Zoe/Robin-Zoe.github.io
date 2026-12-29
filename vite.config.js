@@ -1,8 +1,9 @@
 import { defineConfig } from 'vite';
+import { notebook } from './scripts/notebook.js';
 
 export default defineConfig({
   base: './',
-  publicDir: false,
+  publicDir: 'public',
   build: {
     // Keep the separately encoded media in docs/media on rebuilds.
     outDir: 'docs',
@@ -14,7 +15,7 @@ export default defineConfig({
       },
     },
   },
-  plugins: [{
+  plugins: [notebook(), {
     name: 'serve-captures',
     configureServer(server) {
       server.middlewares.use((request, _, next) => {

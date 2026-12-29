@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>UE5 Ray Tracing 学习笔记（二）一把椅子要建几份 BLAS · Zoe</title>
+  <meta name="description" content="从一排相同的椅子，到一只在动的手，跟一遍 UE 收集实例和更新几何的过程。">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="UE5 Ray Tracing 学习笔记（二）一把椅子要建几份 BLAS">
+  <meta property="og:description" content="从一排相同的椅子，到一只在动的手，跟一遍 UE 收集实例和更新几何的过程。">
+  <link rel="canonical" href="https://robin-zoe.github.io/notes/acceleration/">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2040%2040%22%20fill%3D%22none%22%3E%0A%20%20%3Cg%20stroke%3D%22%23bb522e%22%20stroke-linejoin%3D%22round%22%20stroke-linecap%3D%22round%22%20stroke-width%3D%222.2%22%3E%0A%20%20%20%20%3Cpath%20d%3D%22m20%202%2017%2010-17%2010L3%2012Z%22%20fill%3D%22%23bb522e%22%20fill-opacity%3D%22.09%22%2F%3E%0A%20%20%20%20%3Cpath%20d%3D%22m3%2020%2017%2010%2017-10M3%2028l17%2010%2017-10%22%2F%3E%0A%20%20%20%20%3Cpath%20d%3D%22M20%202v20m-8.5-5%2017-10%22%2F%3E%0A%20%20%3C%2Fg%3E%0A%3C%2Fsvg%3E%0A">
+  <script>try{if(localStorage.getItem('zoe-skin')==='dark')document.documentElement.dataset.skin='dark'}catch{}</script>
+  <link rel="stylesheet" href="../reader.css">
+  <script src="../reader.js" defer></script>
+</head>
+<body>
+  <header><a class="brand" href="../../" aria-label="Zoe 主页"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" fill="none">
+  <g stroke="#bb522e" stroke-linejoin="round" stroke-linecap="round" stroke-width="2.2">
+    <path d="m20 2 17 10-17 10L3 12Z" fill="#bb522e" fill-opacity=".09"/>
+    <path d="m3 20 17 10 17-10M3 28l17 10 17-10"/>
+    <path d="M20 2v20m-8.5-5 17-10"/>
+  </g>
+</svg>
+Zoe</a>
+    <a href="../../#articles">学习笔记</a><button id="skin" type="button">深色模式</button></header>
+  <main>
+    <div class="hero">
+      <div><div class="byline">Zoe <span>/</span> <time datetime="2025-08-09">2025.08.09</time></div>
+        <h1><span>UE5 Ray Tracing 学习笔记（二）</span>一把椅子要建几份 BLAS</h1></div>
+      <svg viewBox="0 0 300 200" aria-hidden="true" stroke="currentColor" stroke-width="1.2" fill="none" stroke-linejoin="round">
+    <pattern id="dots-0" width="12" height="12" patternUnits="userSpaceOnUse"><circle cx="6" cy="6" r=".7" stroke="none" fill="currentColor" opacity=".22"/></pattern>
+    <rect width="300" height="200" rx="9" fill="url(#dots-0)"/>
+    <path d="M1 12V1H12M288 1H299V12M1 188V199H12M288 199H299V188" opacity=".38"/>
+    <path d="M35 143 148 90 277 133 156 186Z" fill="var(--wash)"/>
+   <path d="M76 129 112 108 148 123 111 145Z M76 129V69L112 48 148 63V123 M76 69 111 85 148 63M111 85V145 M112 48V108" stroke-dasharray="4 4"/>
+   <path d="M80 126 112 55 139 122Z" fill="var(--accent)" fill-opacity=".13"/><path d="M80 126 112 110 139 122M112 110V55"/>
+   <circle cx="204" cy="100" r="40" fill="var(--paper)"/>
+   <ellipse cx="204" cy="100" rx="40" ry="14"/><ellipse cx="204" cy="100" rx="18" ry="40"/>
+   <path d="M34 46 108 93 166 88 267 33" stroke="var(--accent)" stroke-width="1.9"/><path d="m257 33 10 0-5 9" stroke="var(--accent)" stroke-width="1.9"/>
+   <circle cx="34" cy="46" r="3.4" fill="var(--accent)" stroke="none"/><circle cx="108" cy="93" r="3.4" fill="var(--accent)" stroke="none"/><circle cx="166" cy="88" r="3.4" fill="var(--accent)" stroke="none"/></svg>
+    </div>
+    <div class="layout">
+      <aside><nav aria-label="本文目录"><span>本文目录</span><a href="#s1">先把椅子摆在原点</a><a href="#s2">顺着 UE 的类型往下找</a><a href="#s3">拖动、弯曲、换网格</a><a href="#s4">延伸阅读</a></nav></aside>
+      <article><p>房间里摆了十二把一模一样的椅子，把最靠门的一把往后拖半米。假如这个动作要重新处理十二份三角形，哪怕是个很小的房间也够忙的。</p>
+<p>这个例子很适合拿来认 UE 光追里的三个词。网格的形状属于 Geometry，椅子摆在哪儿属于 Instance，射线能查到哪些椅子则要看 Scene。</p>
+<h2 id="s1">先把椅子摆在原点</h2>
+<p>把椅背、椅面和四条腿的顶点都留在模型空间。为这套几何构建一份底层加速结构（BLAS），它负责帮我们快速排除不可能相交的三角形。</p>
+<p>十二把椅子都用同一个网格、同一个 LOD，几何也没有各自的变形。这时可以让十二条实例记录引用同一份 BLAS，分别填上各自在房间里的变换。顶层加速结构（TLAS）组织的就是这些实例。</p>
+<pre><code class="language-text">TLAS
+ ├─ 椅子 01    变换 A ─┐
+ ├─ 椅子 02    变换 B ─┴─ 椅子 BLAS
+ ├─ …
+ └─ 长桌       变换 T ─── 长桌 BLAS
+</code></pre>
+<p>从数学上看，查某把椅子时，把射线变到它的局部空间就可以复用那份几何。这里还有个小细节。实例有非均匀缩放时，变换后的射线方向长度可能变了。自己写相交测试时，随手归一化却没换算 t，最后比较出来的远近也会错。</p>
+<h2 id="s2">顺着 UE 的类型往下找</h2>
+<p>在渲染器里见到 <code>FRayTracingInstance</code>，可以先看它引用了谁，再看它带了多少个变换。Renderer 层的一项记录可以带多份变换，所以拿这个数组的长度去对抓帧里 TLAS 的实例数，未必能对上。</p>
+<p>走到 <code>FRayTracingGeometryInstance</code>，关心的内容更接近硬件需要的实例描述。变换可以来自 CPU，也可以从 GPU Scene 取得。再往下，<code>FRayTracingScene::Build</code> 才把整理好的实例交给底层构建顶层结构。</p>
+<p>容易漏掉的是几何内部还有 Segment。椅面包了布，椅腿刷了漆，两段可以共用一份 BLAS。射线击中哪一段，后面才知道该去找布料还是木头。</p>
+<h2 id="s3">拖动、弯曲、换网格</h2>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>变化</th>
+<th>底层要处理什么</th>
+<th>顶层要处理什么</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>整把椅子平移</td>
+<td>可以复用原几何</td>
+<td>更新实例变换和空间范围</td>
+</tr>
+<tr>
+<td>坐垫压出凹陷</td>
+<td>顶点变了，需要更新或重建</td>
+<td>保证引用和包围范围有效</td>
+</tr>
+<tr>
+<td>切换到另一份 LOD</td>
+<td>选用对应的几何，缺少时构建</td>
+<td>改用新引用</td>
+</tr>
+</tbody></table></div>
+<p>更新 BLAS 也有条件。构建时得允许更新，几何布局和拓扑还要满足 API 的限制。大幅变形即使能更新，包围盒的重叠也可能让后续射线遍历变慢。</p>
+<p>把椅子换成一个挥手的人，顺序就更好记了。先让蒙皮写完这帧的顶点，再让 BLAS 读这份顶点，最后让依赖它的追踪工作看到更新结果。只改人物根节点的变换，倒影里的人能走，手还可能停留在原来的姿势。</p>
+<h2 id="s4">延伸阅读</h2>
+<ul>
+<li><a href="https://dev.epicgames.com/documentation/en-us/unreal-engine/ray-tracing-performance-guide-in-unreal-engine">Epic · 硬件光追性能指南</a></li>
+<li><a href="https://microsoft.github.io/DirectX-Specs/d3d/Raytracing.html#acceleration-structure-updates">Microsoft · DXR 加速结构及更新条件</a></li>
+</ul>
+
+        <div class="neighbors"><a href="../first-ray/" rel="prev"><small>← 上一篇</small>从地板上的一个像素发射射线</a><a href="../hit-groups/" rel="next"><small>下一篇 →</small>SBT 怎么找到命中点的材质</a></div>
+      </article>
+    </div>
+  </main>
+  <footer><a href="../../#articles">← 全部学习笔记</a><a href="#top">回到顶部 ↑</a></footer>
+</body>
+</html>

@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>UE5 Ray Tracing 学习笔记（一）从地板上的一个像素发射射线 · Zoe</title>
+  <meta name="description" content="把相机、深度和法线放回同一张图，算出地板里那扇窗户的位置。">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="UE5 Ray Tracing 学习笔记（一）从地板上的一个像素发射射线">
+  <meta property="og:description" content="把相机、深度和法线放回同一张图，算出地板里那扇窗户的位置。">
+  <link rel="canonical" href="https://robin-zoe.github.io/notes/first-ray/">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2040%2040%22%20fill%3D%22none%22%3E%0A%20%20%3Cg%20stroke%3D%22%23bb522e%22%20stroke-linejoin%3D%22round%22%20stroke-linecap%3D%22round%22%20stroke-width%3D%222.2%22%3E%0A%20%20%20%20%3Cpath%20d%3D%22m20%202%2017%2010-17%2010L3%2012Z%22%20fill%3D%22%23bb522e%22%20fill-opacity%3D%22.09%22%2F%3E%0A%20%20%20%20%3Cpath%20d%3D%22m3%2020%2017%2010%2017-10M3%2028l17%2010%2017-10%22%2F%3E%0A%20%20%20%20%3Cpath%20d%3D%22M20%202v20m-8.5-5%2017-10%22%2F%3E%0A%20%20%3C%2Fg%3E%0A%3C%2Fsvg%3E%0A">
+  <script>try{if(localStorage.getItem('zoe-skin')==='dark')document.documentElement.dataset.skin='dark'}catch{}</script>
+  <link rel="stylesheet" href="../reader.css">
+  <script src="../reader.js" defer></script>
+</head>
+<body>
+  <header><a class="brand" href="../../" aria-label="Zoe 主页"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" fill="none">
+  <g stroke="#bb522e" stroke-linejoin="round" stroke-linecap="round" stroke-width="2.2">
+    <path d="m20 2 17 10-17 10L3 12Z" fill="#bb522e" fill-opacity=".09"/>
+    <path d="m3 20 17 10 17-10M3 28l17 10 17-10"/>
+    <path d="M20 2v20m-8.5-5 17-10"/>
+  </g>
+</svg>
+Zoe</a>
+    <a href="../../#articles">学习笔记</a><button id="skin" type="button">深色模式</button></header>
+  <main>
+    <div class="hero">
+      <div><div class="byline">Zoe <span>/</span> <time datetime="2025-07-12">2025.07.12</time></div>
+        <h1><span>UE5 Ray Tracing 学习笔记（一）</span>从地板上的一个像素发射射线</h1></div>
+      <svg viewBox="0 0 300 200" aria-hidden="true" stroke="currentColor" stroke-width="1.2" fill="none" stroke-linejoin="round">
+    <pattern id="dots-0" width="12" height="12" patternUnits="userSpaceOnUse"><circle cx="6" cy="6" r=".7" stroke="none" fill="currentColor" opacity=".22"/></pattern>
+    <rect width="300" height="200" rx="9" fill="url(#dots-0)"/>
+    <path d="M1 12V1H12M288 1H299V12M1 188V199H12M288 199H299V188" opacity=".38"/>
+    <path d="M35 143 148 90 277 133 156 186Z" fill="var(--wash)"/>
+   <path d="M76 129 112 108 148 123 111 145Z M76 129V69L112 48 148 63V123 M76 69 111 85 148 63M111 85V145 M112 48V108" stroke-dasharray="4 4"/>
+   <path d="M80 126 112 55 139 122Z" fill="var(--accent)" fill-opacity=".13"/><path d="M80 126 112 110 139 122M112 110V55"/>
+   <circle cx="204" cy="100" r="40" fill="var(--paper)"/>
+   <ellipse cx="204" cy="100" rx="40" ry="14"/><ellipse cx="204" cy="100" rx="18" ry="40"/>
+   <path d="M34 46 108 93 166 88 267 33" stroke="var(--accent)" stroke-width="1.9"/><path d="m257 33 10 0-5 9" stroke="var(--accent)" stroke-width="1.9"/>
+   <circle cx="34" cy="46" r="3.4" fill="var(--accent)" stroke="none"/><circle cx="108" cy="93" r="3.4" fill="var(--accent)" stroke="none"/><circle cx="166" cy="88" r="3.4" fill="var(--accent)" stroke="none"/></svg>
+    </div>
+    <div class="layout">
+      <aside><nav aria-label="本文目录"><span>本文目录</span><a href="#s1">把这个像素放回房间里</a><a href="#s2">拿纸算一次 reflect</a><a href="#s3">发出去以后，先把颜色放一放</a><a href="#s4">延伸阅读</a></nav></aside>
+      <article><p>我想在地板上画一扇窗户的倒影。相机朝下，窗户已经出了画面，屏幕上连窗框都找不到。手里有一张深度图，还有一张法线图，第一条射线该从哪里出发？</p>
+<p>刚开始看 DXR 的例子，很容易顺手就把相机位置填给 <code>Origin</code>。例子里要画整张图，从相机出发当然对。可地板已经被光栅化画过一次了。我想知道的是，<strong>视线在地板上反弹以后，最先会碰到什么？</strong></p>
+<h2 id="s1">把这个像素放回房间里</h2>
+<p>设相机在 C，地板上的点是 P。深度缓冲告诉我沿着这个像素看出去，最前面的表面落在哪里。用像素中心的屏幕坐标、设备深度和对应的逆变换，就能还原 P。</p>
+<p>这里最容易出错的地方是“对应”两个字。举个例子，如果深度是用有抖动的投影画出来的，反投影却用了去掉抖动的逆矩阵，前后两次运算就对不上了。相机不动，反推出的位置也可能随采样相位变化。</p>
+<p>下面只写数学步骤。假设 UV 相对当前视口，原点在左上，深度和这套 D3D 投影使用相同的约定。</p>
+<pre><code class="language-hlsl">float2 ndc = float2(2 * uv.x - 1, 1 - 2 * uv.y);
+float4 p = mul(float4(ndc, deviceZ, 1), clipToWorld);
+float3 P = p.xyz / p.w;
+</code></pre>
+<p>UE 里还经常会读到 <code>TranslatedWorld</code>。如果 P 已经是平移过的世界坐标，C 也要放到同一套坐标里。实际用哪套空间发射射线，还得看建立当前光追场景时实例用了什么平移量。</p>
+<h2 id="s2">拿纸算一次 reflect</h2>
+<p>把房间简化到二维。相机在 (0, 2)，地板上的点在 (2, 0)，法线 N 朝上。从相机指向地板的单位向量 I 是 (1, −1) 除以 √2。</p>
+<div class="equation"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><mi>R</mi><mo>=</mo><mi>I</mi><mo>−</mo><mn>2</mn><mo stretchy="false">(</mo><mi>I</mi><mo>⋅</mo><mi>N</mi><mo stretchy="false">)</mo><mi>N</mi></mrow><annotation encoding="application/x-tex">R = I - 2 (I \cdot N)N</annotation></semantics></math></span></div>
+<p>反射后水平分量没变，竖直分量翻了个符号。沿 R 再走到 x = 5，正好经过 (5, 3)。把一扇窗户放在这个位置，就能在 P 看到它。</p>
+<p>这里我特意写了向量的起点和终点。很多光照代码把 <code>V</code> 定义成表面指向眼睛的方向。照着写 <code>reflect(V, N)</code>，光线一头就扎进了地板，应该传 <code>-V</code>。</p>
+<h2 id="s3">发出去以后，先把颜色放一放</h2>
+<p>我会先用一个很简单的输出检查结果。没打中就画背景色，打中了就把命中距离压到灰度里。这样转动相机时，能看到窗框和后墙的分界。要是这一步连窗框的轮廓都没有，改粗糙度和反射强度也解释不了它去了哪里。</p>
+<p>同一个 P 还能发出另外几种射线。</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>想知道什么</th>
+<th>方向和范围</th>
+<th>需要带回的结果</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>窗户倒影</td>
+<td>镜面方向，或按粗糙度采样</td>
+<td>沿该方向回来的光</td>
+</tr>
+<tr>
+<td>桌子有没有挡住台灯</td>
+<td>指向灯上的采样点，只查到灯前</td>
+<td>这段线是否畅通</td>
+</tr>
+<tr>
+<td>桌脚附近有多闭塞</td>
+<td>法线上半球，限制半径</td>
+<td>一组方向的遮挡情况</td>
+</tr>
+</tbody></table></div>
+<p>所以看 UE 里的一个 RayGen，我习惯先找写输出纹理的那几行。只写一个遮挡值，和要把窗户的花纹带回来，对一次命中的要求差了很多。</p>
+<h2 id="s4">延伸阅读</h2>
+<ul>
+<li><a href="https://www.cnblogs.com/timlly/p/16687324.html">0向往0《剖析虚幻渲染体系（17）实时光线追踪》</a></li>
+<li><a href="https://microsoft.github.io/DirectX-Specs/d3d/Raytracing.html">Microsoft · DXR 的射线与着色阶段</a></li>
+</ul>
+
+        <div class="neighbors"><a href="../acceleration/" rel="next"><small>下一篇 →</small>一把椅子要建几份 BLAS</a></div>
+      </article>
+    </div>
+  </main>
+  <footer><a href="../../#articles">← 全部学习笔记</a><a href="#top">回到顶部 ↑</a></footer>
+</body>
+</html>

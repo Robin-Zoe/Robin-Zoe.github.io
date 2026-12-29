@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>UE 与 NVIDIA 光线追踪学习笔记（二）RTXDI 怎么从许多灯里选一盏 · Zoe</title>
+  <meta name="description" content="一间大厅挂了上百盏灯。只打算发很少的阴影射线，机会应该给谁？">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="UE 与 NVIDIA 光线追踪学习笔记（二）RTXDI 怎么从许多灯里选一盏">
+  <meta property="og:description" content="一间大厅挂了上百盏灯。只打算发很少的阴影射线，机会应该给谁？">
+  <link rel="canonical" href="https://robin-zoe.github.io/notes/many-lights/">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2040%2040%22%20fill%3D%22none%22%3E%0A%20%20%3Cg%20stroke%3D%22%23bb522e%22%20stroke-linejoin%3D%22round%22%20stroke-linecap%3D%22round%22%20stroke-width%3D%222.2%22%3E%0A%20%20%20%20%3Cpath%20d%3D%22m20%202%2017%2010-17%2010L3%2012Z%22%20fill%3D%22%23bb522e%22%20fill-opacity%3D%22.09%22%2F%3E%0A%20%20%20%20%3Cpath%20d%3D%22m3%2020%2017%2010%2017-10M3%2028l17%2010%2017-10%22%2F%3E%0A%20%20%20%20%3Cpath%20d%3D%22M20%202v20m-8.5-5%2017-10%22%2F%3E%0A%20%20%3C%2Fg%3E%0A%3C%2Fsvg%3E%0A">
+  <script>try{if(localStorage.getItem('zoe-skin')==='dark')document.documentElement.dataset.skin='dark'}catch{}</script>
+  <link rel="stylesheet" href="../reader.css">
+  <script src="../reader.js" defer></script>
+</head>
+<body>
+  <header><a class="brand" href="../../" aria-label="Zoe 主页"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" fill="none">
+  <g stroke="#bb522e" stroke-linejoin="round" stroke-linecap="round" stroke-width="2.2">
+    <path d="m20 2 17 10-17 10L3 12Z" fill="#bb522e" fill-opacity=".09"/>
+    <path d="m3 20 17 10 17-10M3 28l17 10 17-10"/>
+    <path d="M20 2v20m-8.5-5 17-10"/>
+  </g>
+</svg>
+Zoe</a>
+    <a href="../../#articles">学习笔记</a><button id="skin" type="button">深色模式</button></header>
+  <main>
+    <div class="hero">
+      <div><div class="byline">Zoe <span>/</span> <time datetime="2026-04-11">2026.04.11</time></div>
+        <h1><span>UE 与 NVIDIA 光线追踪学习笔记（二）</span>RTXDI 怎么从许多灯里选一盏</h1></div>
+      <svg viewBox="0 0 300 200" aria-hidden="true" stroke="currentColor" stroke-width="1.2" fill="none" stroke-linejoin="round">
+    <pattern id="dots-2" width="12" height="12" patternUnits="userSpaceOnUse"><circle cx="6" cy="6" r=".7" stroke="none" fill="currentColor" opacity=".22"/></pattern>
+    <rect width="300" height="200" rx="9" fill="url(#dots-2)"/>
+    <path d="M1 12V1H12M288 1H299V12M1 188V199H12M288 199H299V188" opacity=".38"/>
+    <path d="M35 145Q151 115 265 145L173 181Z" fill="var(--wash)"/>
+   <path d="M151 151L39 39" stroke-dasharray="3 4" opacity=".54"/><path d="M151 151L67 51" stroke-dasharray="3 4" opacity=".54"/><path d="M151 151L95 63" stroke-dasharray="3 4" opacity=".54"/><path d="M151 151L123 39" stroke-dasharray="3 4" opacity=".54"/><path d="M151 151L151 51" stroke-dasharray="3 4" opacity=".54"/><path d="M151 151L179 63" stroke-dasharray="3 4" opacity=".54"/><path d="M151 151L207 39" stroke-dasharray="3 4" opacity=".54"/><path d="M151 151L235 51" stroke-dasharray="3 4" opacity=".54"/><path d="M151 151L263 63" stroke-dasharray="3 4" opacity=".54"/>
+   <circle cx="39" cy="39" r="4" fill="var(--paper)"/><circle cx="67" cy="51" r="9" fill="var(--paper)"/><circle cx="95" cy="63" r="7" fill="var(--paper)"/><circle cx="123" cy="39" r="5" fill="var(--paper)"/><circle cx="151" cy="51" r="10" fill="var(--paper)"/><circle cx="179" cy="63" r="8" fill="var(--paper)"/><circle cx="207" cy="39" r="6" fill="var(--paper)"/><circle cx="235" cy="51" r="4" fill="var(--paper)"/><circle cx="263" cy="63" r="9" fill="var(--paper)"/>
+   <path d="M43 119 80 85 132 108 79 135Z" fill="var(--paper)"/><path d="M43 119V140L79 156 132 130V108 M79 135V156" fill="var(--wash)"/>
+   <path d="M207 113 228 74 256 105 237 147Z" fill="var(--accent)" fill-opacity=".13"/><path d="M207 113 256 105M228 74 237 147"/>
+   <path d="M222 168 151 151 179 63" stroke="var(--accent)" stroke-width="1.9"/><circle cx="179" cy="63" r="20" stroke="var(--accent)" stroke-width="1.9" stroke-dasharray="2 5"/>
+   <circle cx="151" cy="151" r="5" fill="var(--accent)" stroke="none"/><circle cx="179" cy="63" r="9" fill="var(--accent)" stroke="none"/></svg>
+    </div>
+    <div class="layout">
+      <aside><nav aria-label="本文目录"><span>本文目录</span><a href="#s1">“抽到灯”只算了一半</a><a href="#s2">走廊和大厅能不能共用一份灯表</a><a href="#s3">在 Shader 里跟住那盏灯</a><a href="#s4">延伸阅读</a></nav></aside>
+      <article><p>先把灯的数量减到四盏。一盏在桌面上方，两盏在走廊，一盏隔着厚墙。假如每次都均匀挑一盏灯，再朝它发一条阴影射线，桌上那盏台灯只有四分之一的机会被抽到。</p>
+<p>如果我直接挑最亮的台灯呢？这次桌面大概好看了，但另外三盏灯只要有一盏也能照到桌子，结果就少了一项。</p>
+<h2 id="s1">“抽到灯”只算了一半</h2>
+<p>把台灯换成长条形面光源。选到这盏灯以后，还要决定采样它的哪个位置。设灯的编号为 k，面上的点是 y，按面积写提议密度就是</p>
+<div class="equation"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><mi>q</mi><mo stretchy="false">(</mo><mi>k</mi><mo separator="true">,</mo><mi>y</mi><mo stretchy="false">)</mo><mo>=</mo><mi>p</mi><mo stretchy="false">(</mo><mi>k</mi><mo stretchy="false">)</mo><mtext> </mtext><msub><mi>q</mi><mi>A</mi></msub><mo stretchy="false">(</mo><mi>y</mi><mo>∣</mo><mi>k</mi><mo stretchy="false">)</mo></mrow><annotation encoding="application/x-tex">q(k,y)=p(k)\,q_A(y\mid k)</annotation></semantics></math></span></div>
+<p>例如以 1/4 的概率抽到一块面积 2 平方米的灯板，然后在板上均匀取点，联合密度是每平方米 1/8。把选灯概率漏掉，亮度就会随着灯的数量莫名其妙地变化。</p>
+<p>这道题用的是面积测度。如果另一种采样方法从桌面按立体角取方向，要比较这两种提议的密度，得先统一单位。点光源又要按离散事件处理，不能给它硬套一个面积。</p>
+<h2 id="s2">走廊和大厅能不能共用一份灯表</h2>
+<p>ReGIR 的思路很适合画在平面图上。把一层楼分成若干空间区域，先给区域预选一批可能有贡献的灯。一个像素还原出自己在世界里的位置后，就有机会从附近区域的候选里抽样。</p>
+<p>它能让大厅里的像素少花些力气抽走廊尽头的小灯。但同一个区域里，桌面朝上，桌底朝下，两边对同一盏灯的响应相差很大。区域里有这盏灯，像素仍然要结合自己的法线和材质重新评价。预选本身带来的抽样权重也要跟着样本传下来。</p>
+<h2 id="s3">在 Shader 里跟住那盏灯</h2>
+<p>读分开的直接光 Pass 时，我用下面这四个文件定位。不同配置可以合并或省去其中一些步骤。</p>
+<pre><code class="language-text">GenerateInitialSamplesDI.usf   生成候选并挑出代表
+ApplyTemporalResamplingDI.usf  尝试上一帧的样本
+ApplySpatialResamplingDI.usf   尝试附近像素的样本
+EvaluateSampledDI.usf          对留下的样本求光照
+</code></pre>
+<p>如果把可见性检查推迟到最后，隔墙的亮灯有时也能在初选中胜出。随后阴影射线打到墙，当前贡献就成了零。结果没有凭空多出光，噪声却可能很大。增加候选数和提前检查可见性解决的是两件事，后者还会用掉射线预算。</p>
+<p>所以我想查一片噪点时，会把“选到了哪盏灯”和“选中后有没有被挡住”分开画。整片区域都选中了隔壁房间的同一盏灯，这张图比最终的黑点好认得多。</p>
+<h2 id="s4">延伸阅读</h2>
+<ul>
+<li><a href="https://github.com/NVIDIA-RTX/RTXDI">NVIDIA · RTXDI 示例与集成说明</a></li>
+<li><a href="https://research.nvidia.com/publication/2020-07_spatiotemporal-reservoir-resampling-real-time-ray-tracing-dynamic-direct">Bitterli 等 · ReSTIR 直接光照论文</a></li>
+</ul>
+
+        <div class="neighbors"><a href="../nvrtx-frame/" rel="prev"><small>← 上一篇</small>在一帧里找到 NvRTX</a><a href="../opacity/" rel="next"><small>下一篇 →</small>叶子上的洞，交给谁来判断</a></div>
+      </article>
+    </div>
+  </main>
+  <footer><a href="../../#articles">← 全部学习笔记</a><a href="#top">回到顶部 ↑</a></footer>
+</body>
+</html>

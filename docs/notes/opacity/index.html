@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>UE 与 NVIDIA 光线追踪学习笔记（三）叶子上的洞，交给谁来判断 · Zoe</title>
+  <meta name="description" content="把 Any Hit、Opacity Micromap 和 SER 放到同一片树林里看，分清它们各自省在哪儿。">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="UE 与 NVIDIA 光线追踪学习笔记（三）叶子上的洞，交给谁来判断">
+  <meta property="og:description" content="把 Any Hit、Opacity Micromap 和 SER 放到同一片树林里看，分清它们各自省在哪儿。">
+  <link rel="canonical" href="https://robin-zoe.github.io/notes/opacity/">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2040%2040%22%20fill%3D%22none%22%3E%0A%20%20%3Cg%20stroke%3D%22%23bb522e%22%20stroke-linejoin%3D%22round%22%20stroke-linecap%3D%22round%22%20stroke-width%3D%222.2%22%3E%0A%20%20%20%20%3Cpath%20d%3D%22m20%202%2017%2010-17%2010L3%2012Z%22%20fill%3D%22%23bb522e%22%20fill-opacity%3D%22.09%22%2F%3E%0A%20%20%20%20%3Cpath%20d%3D%22m3%2020%2017%2010%2017-10M3%2028l17%2010%2017-10%22%2F%3E%0A%20%20%20%20%3Cpath%20d%3D%22M20%202v20m-8.5-5%2017-10%22%2F%3E%0A%20%20%3C%2Fg%3E%0A%3C%2Fsvg%3E%0A">
+  <script>try{if(localStorage.getItem('zoe-skin')==='dark')document.documentElement.dataset.skin='dark'}catch{}</script>
+  <link rel="stylesheet" href="../reader.css">
+  <script src="../reader.js" defer></script>
+</head>
+<body>
+  <header><a class="brand" href="../../" aria-label="Zoe 主页"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" fill="none">
+  <g stroke="#bb522e" stroke-linejoin="round" stroke-linecap="round" stroke-width="2.2">
+    <path d="m20 2 17 10-17 10L3 12Z" fill="#bb522e" fill-opacity=".09"/>
+    <path d="m3 20 17 10 17-10M3 28l17 10 17-10"/>
+    <path d="M20 2v20m-8.5-5 17-10"/>
+  </g>
+</svg>
+Zoe</a>
+    <a href="../../#articles">学习笔记</a><button id="skin" type="button">深色模式</button></header>
+  <main>
+    <div class="hero">
+      <div><div class="byline">Zoe <span>/</span> <time datetime="2026-05-16">2026.05.16</time></div>
+        <h1><span>UE 与 NVIDIA 光线追踪学习笔记（三）</span>叶子上的洞，交给谁来判断</h1></div>
+      <svg viewBox="0 0 300 200" aria-hidden="true" stroke="currentColor" stroke-width="1.2" fill="none" stroke-linejoin="round">
+    <pattern id="dots-2" width="12" height="12" patternUnits="userSpaceOnUse"><circle cx="6" cy="6" r=".7" stroke="none" fill="currentColor" opacity=".22"/></pattern>
+    <rect width="300" height="200" rx="9" fill="url(#dots-2)"/>
+    <path d="M1 12V1H12M288 1H299V12M1 188V199H12M288 199H299V188" opacity=".38"/>
+    <path d="M35 145Q151 115 265 145L173 181Z" fill="var(--wash)"/>
+   <path d="M151 151L39 39" stroke-dasharray="3 4" opacity=".54"/><path d="M151 151L67 51" stroke-dasharray="3 4" opacity=".54"/><path d="M151 151L95 63" stroke-dasharray="3 4" opacity=".54"/><path d="M151 151L123 39" stroke-dasharray="3 4" opacity=".54"/><path d="M151 151L151 51" stroke-dasharray="3 4" opacity=".54"/><path d="M151 151L179 63" stroke-dasharray="3 4" opacity=".54"/><path d="M151 151L207 39" stroke-dasharray="3 4" opacity=".54"/><path d="M151 151L235 51" stroke-dasharray="3 4" opacity=".54"/><path d="M151 151L263 63" stroke-dasharray="3 4" opacity=".54"/>
+   <circle cx="39" cy="39" r="4" fill="var(--paper)"/><circle cx="67" cy="51" r="9" fill="var(--paper)"/><circle cx="95" cy="63" r="7" fill="var(--paper)"/><circle cx="123" cy="39" r="5" fill="var(--paper)"/><circle cx="151" cy="51" r="10" fill="var(--paper)"/><circle cx="179" cy="63" r="8" fill="var(--paper)"/><circle cx="207" cy="39" r="6" fill="var(--paper)"/><circle cx="235" cy="51" r="4" fill="var(--paper)"/><circle cx="263" cy="63" r="9" fill="var(--paper)"/>
+   <path d="M43 119 80 85 132 108 79 135Z" fill="var(--paper)"/><path d="M43 119V140L79 156 132 130V108 M79 135V156" fill="var(--wash)"/>
+   <path d="M207 113 228 74 256 105 237 147Z" fill="var(--accent)" fill-opacity=".13"/><path d="M207 113 256 105M228 74 237 147"/>
+   <path d="M222 168 151 151 179 63" stroke="var(--accent)" stroke-width="1.9"/><circle cx="179" cy="63" r="20" stroke="var(--accent)" stroke-width="1.9" stroke-dasharray="2 5"/>
+   <circle cx="151" cy="151" r="5" fill="var(--accent)" stroke="none"/><circle cx="179" cy="63" r="9" fill="var(--accent)" stroke="none"/></svg>
+    </div>
+    <div class="layout">
+      <aside><nav aria-label="本文目录"><span>本文目录</span><a href="#s1">只有两个三角形，时间花在哪儿了</a><a href="#s2">给三角形再画一层格子</a><a href="#s3">那 SER 又做了什么</a><a href="#s4">延伸阅读</a></nav></aside>
+      <article><p>只用两个三角形就能画一片枝叶。把模型切到线框，几乎没什么东西。可从树冠下面朝太阳发射射线，沿途可能要穿过十几张这样的叶片。</p>
+<p>前面讲阴影时，靠一次透明度判断就把孔洞处理好了。到了树林里，贵的恰恰是反复做这件事。</p>
+<h2 id="s1">只有两个三角形，时间花在哪儿了</h2>
+<p>射线碰到叶片所在的三角形，几何相交测试只知道它落在矩形里。要确认这里是枝干、叶肉还是透明背景，还要找到顶点、插值 UV、采样透明度、和阈值比较。透明就继续找。</p>
+<p>其中有些三角形区域全是透明背景。每条穿过这里的射线都得出相同结论，能不能在准备网格时先把答案存下来？</p>
+<h2 id="s2">给三角形再画一层格子</h2>
+<p>Opacity Micromap（OMM）把三角形细分成许多微三角形，记录各小块的不透明状态。想象拿一片锯齿状叶子盖在格子纸上。</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>微三角形的位置</th>
+<th>可以写入的状态</th>
+<th>遍历时的处理</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>完全在叶肉内部</td>
+<td>不透明</td>
+<td>可按实心区域处理</td>
+</tr>
+<tr>
+<td>完全落在背景里</td>
+<td>透明</td>
+<td>跳过</td>
+</tr>
+<tr>
+<td>横跨叶片轮廓</td>
+<td>未知</td>
+<td>在支持并启用相应测试的路径中进一步判断</td>
+</tr>
+</tbody></table></div>
+<p>细分一级，微三角形数量就变成原来的四倍。格子越小，可能越容易把边界外的区域分出来，存储和构建开销也会变大。动态改变裁剪阈值的溶解材质尤其要小心，烘焙时整块不透明的区域，运行时也许早就消失了。</p>
+<p>四状态表示里的两种未知状态还带有在两状态解释下的倾向。强制简化以后，边缘可能偏实，也可能偏空。用一张全绿的叶子做性能对照，很容易把这部分差别漏掉。</p>
+<h2 id="s3">那 SER 又做了什么</h2>
+<p>假设一批反射射线同时出发，一部分打到枝叶，一部分打到玻璃，剩下的打到石头。命中后各自要执行的代码和读取的资源差得很远。Shader Execution Reordering 给了执行器重新组织工作的机会，让接下来做相似着色的线程更有机会一起执行。</p>
+<p>OMM 能减少一些本来需要判断透明度的候选。SER 关心的是剩下的工作怎样一起执行。两者都不会替一个原本缺少透明度求值的材质路径补出正确的裁剪逻辑。</p>
+<p>所以当树冠投出一整块方形阴影时，我会先找一条本该穿过孔洞的射线，看看它在哪一步被接受了。等叶子的形状对了，才有必要数省下了多少次材质求值。</p>
+<h2 id="s4">延伸阅读</h2>
+<ul>
+<li><a href="https://github.com/NVIDIA-RTX/OMM">NVIDIA · Opacity Micro-Map SDK</a></li>
+<li><a href="https://microsoft.github.io/DirectX-Specs/d3d/Raytracing.html#shader-execution-reordering">Microsoft · Shader Execution Reordering</a></li>
+</ul>
+
+        <div class="neighbors"><a href="../many-lights/" rel="prev"><small>← 上一篇</small>RTXDI 怎么从许多灯里选一盏</a><a href="../denoising/" rel="next"><small>下一篇 →</small>给 NRD 的倒影还缺什么</a></div>
+      </article>
+    </div>
+  </main>
+  <footer><a href="../../#articles">← 全部学习笔记</a><a href="#top">回到顶部 ↑</a></footer>
+</body>
+</html>

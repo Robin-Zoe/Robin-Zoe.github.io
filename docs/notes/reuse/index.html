@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ReSTIR 原理学习笔记（三）邻居选中的样本，搬过来还值多少 · Zoe</title>
+  <meta name="description" content="从一个只剩 Y、W、M 的蓄水池出发，推一次合并权重，再看窗框两边为什么会漏光。">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="ReSTIR 原理学习笔记（三）邻居选中的样本，搬过来还值多少">
+  <meta property="og:description" content="从一个只剩 Y、W、M 的蓄水池出发，推一次合并权重，再看窗框两边为什么会漏光。">
+  <link rel="canonical" href="https://robin-zoe.github.io/notes/reuse/">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2040%2040%22%20fill%3D%22none%22%3E%0A%20%20%3Cg%20stroke%3D%22%23bb522e%22%20stroke-linejoin%3D%22round%22%20stroke-linecap%3D%22round%22%20stroke-width%3D%222.2%22%3E%0A%20%20%20%20%3Cpath%20d%3D%22m20%202%2017%2010-17%2010L3%2012Z%22%20fill%3D%22%23bb522e%22%20fill-opacity%3D%22.09%22%2F%3E%0A%20%20%20%20%3Cpath%20d%3D%22m3%2020%2017%2010%2017-10M3%2028l17%2010%2017-10%22%2F%3E%0A%20%20%20%20%3Cpath%20d%3D%22M20%202v20m-8.5-5%2017-10%22%2F%3E%0A%20%20%3C%2Fg%3E%0A%3C%2Fsvg%3E%0A">
+  <script>try{if(localStorage.getItem('zoe-skin')==='dark')document.documentElement.dataset.skin='dark'}catch{}</script>
+  <link rel="stylesheet" href="../reader.css">
+  <script src="../reader.js" defer></script>
+</head>
+<body>
+  <header><a class="brand" href="../../" aria-label="Zoe 主页"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" fill="none">
+  <g stroke="#bb522e" stroke-linejoin="round" stroke-linecap="round" stroke-width="2.2">
+    <path d="m20 2 17 10-17 10L3 12Z" fill="#bb522e" fill-opacity=".09"/>
+    <path d="m3 20 17 10 17-10M3 28l17 10 17-10"/>
+    <path d="M20 2v20m-8.5-5 17-10"/>
+  </g>
+</svg>
+Zoe</a>
+    <a href="../../#articles">学习笔记</a><button id="skin" type="button">深色模式</button></header>
+  <main>
+    <div class="hero">
+      <div><div class="byline">Zoe <span>/</span> <time datetime="2026-09-12">2026.09.12</time></div>
+        <h1><span>ReSTIR 原理学习笔记（三）</span>邻居选中的样本，搬过来还值多少</h1></div>
+      <svg viewBox="0 0 300 200" aria-hidden="true" stroke="currentColor" stroke-width="1.2" fill="none" stroke-linejoin="round">
+    <pattern id="dots-3" width="12" height="12" patternUnits="userSpaceOnUse"><circle cx="6" cy="6" r=".7" stroke="none" fill="currentColor" opacity=".22"/></pattern>
+    <rect width="300" height="200" rx="9" fill="url(#dots-3)"/>
+    <path d="M1 12V1H12M288 1H299V12M1 188V199H12M288 199H299V188" opacity=".38"/>
+    <path d="M32 68H100L139 96H225 M35 168H137L170 143H265" stroke-width="1.7"/>
+   <path d="M39 35 68 68 98 168 174 96 220 143 247 47" stroke-dasharray="4 4"/>
+   <path d="M39 35 87 68 120 168 174 96 220 143 247 47" stroke="var(--accent)" stroke-width="1.9"/>
+   <path d="M68 57H87M98 181H120M82 53l5 4-5 4M115 177l5 4-5 4"/>
+   <circle cx="247" cy="47" r="15" fill="var(--accent)" fill-opacity=".13"/><circle cx="174" cy="96" r="11" stroke="var(--accent)" stroke-width="1.9"/>
+   <circle cx="39" cy="35" r="3.4" fill="var(--accent)" stroke="none"/><circle cx="87" cy="68" r="3.4" fill="var(--accent)" stroke="none"/><circle cx="120" cy="168" r="3.4" fill="var(--accent)" stroke="none"/><circle cx="174" cy="96" r="3.4" fill="var(--accent)" stroke="none"/><circle cx="220" cy="143" r="3.4" fill="var(--accent)" stroke="none"/><circle cx="247" cy="47" r="3.4" fill="var(--accent)" stroke="none"/></svg>
+    </div>
+    <div class="layout">
+      <aside><nav aria-label="本文目录"><span>本文目录</span><a href="#s1">先让两个像素都看得见两盏灯</a><a href="#s2">换成一面有窗框的墙</a><a href="#s3">一条间接光还要换方向</a><a href="#s4">上一帧也是一个来源</a><a href="#s5">延伸阅读</a></nav></aside>
+      <article><p>RIS 结束以后，留下一个样本 Y。现在隔壁像素也想用它。照上一节的公式，新权重应该是评分除以提议密度。可我只知道第一轮怎样选灯，并不知道经过一轮重采样以后，Y 的边缘概率到底是多少。</p>
+<p>这个问题卡了我很久。后来我把要算的东西改写成“如果邻居没扔掉其他候选，我本来会怎么给它们打分”。</p>
+<h2 id="s1">先让两个像素都看得见两盏灯</h2>
+<p>用 A 表示来源像素，B 表示当前像素。两边都对同一组灯采样，先不考虑方向变换和历史截断。A 有 M 个候选，最后留下 Y，连同 W 一起交过来。</p>
+<p>回头看<a href="../ris/">上一节的条件期望</a>。把真正求值的 F 换成 B 的评分函数 h_B，等式也成立。于是 A 这一个代表样本，可以给出整组候选在 B 处的总评分估计。</p>
+<div class="equation"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><msub><mi>w</mi><mrow><mi>A</mi><mo>→</mo><mi>B</mi></mrow></msub><mo>=</mo><msub><mi>M</mi><mi>A</mi></msub><mtext> </mtext><msub><mi>W</mi><mi>A</mi></msub><mtext> </mtext><msub><mi>h</mi><mi>B</mi></msub><mo stretchy="false">(</mo><msub><mi>Y</mi><mi>A</mi></msub><mo stretchy="false">)</mo></mrow><annotation encoding="application/x-tex">w_{A\to B}=M_A\,W_A\,h_B(Y_A)</annotation></semantics></math></span></div>
+<p>为什么又乘回 M？上一节用 W 恢复的是平均数。合并时，一组有四个候选，另一组只有一个，如果想按五个原始候选的份量来抽，就得把每组的平均还原成总量。</p>
+<p>设 A 代表 4 个候选，W 为 0.5，B 给它的样本打 3 分。合并权重是 6。B 自己只有一个候选，W 为 2，得 1 分，权重是 2。A 胜出的概率是 6/8，合并后的 M 是 5。若 A 胜出，此时新 W 为 8 / (5 × 3)，约为 0.533。</p>
+<p>这里的 W 可以用来传递估计所需的权重。有限候选下，把它一概解释成 Y 的真实边缘概率的倒数，会在后面的推导里碰壁。</p>
+<h2 id="s2">换成一面有窗框的墙</h2>
+<p>想象 A 在窗框左边，能透过窗户看见灯。B 挪到右边，一条竖框挡住了灯。两个像素可以有很接近的深度、法线和粗糙度，甚至就在同一块地板上。</p>
+<p>如果 B 只照抄 A 的可见性，右边就会漏光。如果改成选中以后再从 B 向灯发一条射线，这一条连接的遮挡就能查清。它解决不了另一个问题，如果 A 生成候选时就排除了 B 看得见的一部分灯，前面那个同域、覆盖充分的简化推导还能用吗？</p>
+<p>这时要回头看各来源有机会贡献哪些样本。有些实现会拿最终胜出的同一个样本，回到各个来源重新评分，用这些评分做归一化修正。代码里第二个遍历邻居的循环，很可能就在做这件事。</p>
+<h2 id="s3">一条间接光还要换方向</h2>
+<p>让 A 与 B 都连到墙上一点 Q。若样本原来是按立体角抽的，墙上同一小片面积从两处看过去，占的立体角也会变。</p>
+<div class="equation"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><mi mathvariant="normal">d</mi><mi>ω</mi><mo>=</mo><mfrac><mrow><mi mathvariant="normal">∣</mi><mi>cos</mi><mo>⁡</mo><msub><mi>θ</mi><mi>Q</mi></msub><mi mathvariant="normal">∣</mi></mrow><msup><mi>r</mi><mn>2</mn></msup></mfrac><mi mathvariant="normal">d</mi><mi>A</mi></mrow><annotation encoding="application/x-tex">\mathrm d\omega=\frac{|\cos\theta_Q|}{r^2}\mathrm dA</annotation></semantics></math></span></div>
+<p>把从 A 的方向映射到 B 的方向，令 J 表示新立体角与原立体角的比，得到</p>
+<div class="equation"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><msub><mi>J</mi><mrow><mi>A</mi><mo>→</mo><mi>B</mi></mrow></msub><mo>=</mo><mfrac><mrow><mi mathvariant="normal">∣</mi><mi>cos</mi><mo>⁡</mo><msub><mi>θ</mi><mrow><mi>Q</mi><mo separator="true">,</mo><mi>B</mi></mrow></msub><mi mathvariant="normal">∣</mi><mtext> </mtext><msubsup><mi>r</mi><mi>A</mi><mn>2</mn></msubsup></mrow><mrow><mi mathvariant="normal">∣</mi><mi>cos</mi><mo>⁡</mo><msub><mi>θ</mi><mrow><mi>Q</mi><mo separator="true">,</mo><mi>A</mi></mrow></msub><mi mathvariant="normal">∣</mi><mtext> </mtext><msubsup><mi>r</mi><mi>B</mi><mn>2</mn></msubsup></mrow></mfrac></mrow><annotation encoding="application/x-tex">J_{A\to B}=\frac{|\cos\theta_{Q,B}|\,r_A^2}{|\cos\theta_{Q,A}|\,r_B^2}</annotation></semantics></math></span></div>
+<p>两边都正对墙面，距离从 2 米变成 4 米，J 就是 1/4。按这个换元约定，合并时要乘上 J。这里的余弦用的是 <strong>Q 的法线</strong>。桌面接收光照时的余弦还在自己的被积函数里。</p>
+<h2 id="s4">上一帧也是一个来源</h2>
+<p>时间复用先靠运动向量找到旧表面，再看深度和法线是否还合得上。若镜头从柱子背后移出来，刚露出的地板很可能没有合适的历史。即使位置找对，灯也可能已经被关掉。</p>
+<p>我习惯分两次查。先把历史位置画出来，确认确实找回那块地板。再看旧样本放在今天的场景里是否还成立。限制历史 M 可以减轻旧样本长期占优的问题，但不能替代这两次判断。</p>
+<h2 id="s5">延伸阅读</h2>
+<ul>
+<li><a href="https://research.nvidia.com/publication/2021-06_restir-gi-path-resampling-real-time-path-tracing">Ouyang 等 · ReSTIR GI</a></li>
+<li><a href="https://research.nvidia.com/publication/2022-07_generalized-resampled-importance-sampling-foundations-restir">Lin 等 · GRIS 的样本映射与权重</a></li>
+</ul>
+
+        <div class="neighbors"><a href="../ris/" rel="prev"><small>← 上一篇</small>两盏灯算清 RIS 和蓄水池的 W</a><a href="../hybrid-shift/" rel="next"><small>下一篇 →</small>Path Tracing 里怎样复用一条路径</a></div>
+      </article>
+    </div>
+  </main>
+  <footer><a href="../../#articles">← 全部学习笔记</a><a href="#top">回到顶部 ↑</a></footer>
+</body>
+</html>

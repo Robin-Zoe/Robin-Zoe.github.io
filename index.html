@@ -4,13 +4,13 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <meta name="theme-color" content="#f8f7f2">
-    <meta name="description" content="Zoe 的 UE5 移动端光线追踪作品。拖动分界线，对比同一机位的光栅化与光线追踪阴影、地面反射和动态角色倒影。">
-    <meta property="og:title" content="Zoe · 移动端光线追踪">
-    <meta property="og:description" content="在三个室内场景中，拖动分界线查看光追反射与阴影。">
+    <meta name="description" content="Zoe 的 UE5 渲染作品和学习笔记。对比三个室内场景的光追阴影与反射，阅读 Ray Tracing、Lumen、NvRTX 和 ReSTIR 的原理与实现。">
+    <meta property="og:title" content="Zoe · 移动端光线追踪与渲染学习笔记">
+    <meta property="og:description" content="在三个室内场景中对比光追反射与阴影，阅读 UE5、Lumen、NvRTX 和 ReSTIR 学习笔记。">
     <meta property="og:image" content="https://robin-zoe.github.io/media/club-02-rt.webp">
     <meta property="og:type" content="website">
     <link rel="icon" href="./src/mark.svg" type="image/svg+xml">
-    <title>Zoe · 移动端光线追踪</title>
+    <title>Zoe · 移动端光线追踪与渲染学习笔记</title>
     <script>
       try { if (localStorage.getItem('zoe-skin') === 'dark') document.documentElement.dataset.skin = 'dark'; } catch {}
     </script>
@@ -20,6 +20,7 @@
       <div class="wrap bar">
         <a class="signature" href="./" aria-label="Zoe 主页"><img src="./src/mark.svg" alt="" width="31" height="31">Zoe</a>
         <nav aria-label="网站导航">
+          <a href="#articles" class="writing-link">学习笔记</a>
           <button id="about" aria-haspopup="dialog">作品说明</button>
           <a href="https://github.com/Robin-Zoe" target="_blank" rel="noopener noreferrer">GitHub <span data-icon="external"></span></a>
           <span class="separator"></span>
@@ -83,6 +84,26 @@
         </div>
       </section>
       <noscript>请启用 JavaScript 来查看交互式对比。</noscript>
+      <section id="articles" aria-labelledby="journalTitle">
+        <div class="journal-top">
+          <div>
+            <div class="journal-heading"><h2 id="journalTitle">学习笔记</h2><span lang="en">Notes</span></div>
+            <p id="noteCount" aria-live="polite"><!-- note-count --></p>
+          </div>
+          <form class="finder" role="search" id="finder">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15.5 15.5 6 6"/></svg>
+            <input id="query" type="search" aria-label="搜索学习笔记" placeholder="搜索标题、正文或函数名" autocomplete="off" spellcheck="false" maxlength="100">
+            <kbd aria-hidden="true">/</kbd>
+            <button id="clearQuery" type="reset" aria-label="清空搜索" hidden data-icon="close"></button>
+          </form>
+        </div>
+        <div id="noteIndex"><!-- note-list --></div>
+        <div id="noResults" hidden>
+          <p>没有找到相关笔记。换个关键词，或试试 BLAS、探针、蓄水池。</p>
+          <button type="reset" form="finder">查看全部笔记</button>
+        </div>
+        <a class="back-top" href="#top">回到顶部 ↑</a>
+      </section>
     </main>
     <footer class="wrap">
       <span>© Zoe</span>
