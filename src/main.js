@@ -20,6 +20,7 @@ const items = rooms.flatMap(room => room.shots.map(([id, name, frames]) => ({
   room, name, frames,
   mode: frames ? id : 'still',
   path: './media/' + room.key + '-' + id,
+  revision: room.key === 'hall' ? '?v=overlay-ssr-off' : '',
 })));
 let active, frameList, video, videoFrame, split = 50, speed = 1;
 let dragging = false, seeking = false, resume = false, savedSplit = 50;
@@ -73,7 +74,7 @@ function setSplit(n) {
   split = Math.max(0, Math.min(100, n));
   stage.style.setProperty('--cut', split + '%');
   range.setAttribute('aria-valuenow', Math.round(split));
-  range.setAttribute('aria-valuetext', '光栅化 ' + Math.round(split) + '%，光线追踪 ' + (100 - Math.round(split)) + '%');
+  range.setAttribute('aria-valuetext', el('rasterLabel').textContent + ' ' + Math.round(split) + '%，光线追踪 ' + (100 - Math.round(split)) + '%');
   stage.classList.toggle('single', split === 0 || split === 100);
   el('off').setAttribute('aria-pressed', split === 100);
   el('on').setAttribute('aria-pressed', split === 0);
@@ -146,7 +147,7 @@ function loadPreview(item) {
     if (!el('retry').hidden || (video && !video.paused)) return;
     showMessage();
   };
-  img.src = item.path + '-preview.webp';
+  img.src = item.path + '-preview.webp' + item.revision;
 }
 
 async function loadPhotos(item) {
@@ -156,7 +157,7 @@ async function loadPhotos(item) {
     img.draggable = false;
     img.className = kind;
     img.fetchPriority = 'auto';
-    img.src = item.path + '-' + kind + '.webp';
+    img.src = item.path + '-' + kind + '.webp' + (kind === 'raster' ? item.revision : '');
     return img;
   });
   try {
@@ -243,7 +244,7 @@ function prepareVideo(item, autoplay, startFrame = null) {
   quality.textContent = tier === 'sd' ? '流畅' : '高清';
   quality.title = tier === 'sd' ? '切换至高清 · 1440 × 784' : '切换至流畅 · 720 × 392';
   quality.setAttribute('aria-label', '当前为' + quality.textContent + '，' + quality.title);
-  source.src = item.path + (tier === 'sd' ? '-sd.mp4' : '.mp4');
+  source.src = item.path + (tier === 'sd' ? '-sd.mp4' : '.mp4') + item.revision;
   if (startFrame) source.currentTime = (startFrame + 0.1) / fps;
   if (source.requestVideoFrameCallback) videoFrame = source.requestVideoFrameCallback(present);
   if (autoplay) startPlayback();
@@ -356,6 +357,7 @@ function choose(item, autoplay = false) {
   el('caption').hidden = !!item.frames;
   el('player').hidden = !item.frames;
   el('shot').textContent = item.name;
+  el('rasterLabel').innerHTML = item.room.key === 'hall' ? '光栅化 · <span>Overlay </span>SSR 关' : '光栅化';
   el('detail').textContent = item.frames ? item.name + ' · 25 fps' : item.room.description;
   screen.setAttribute('aria-label', item.room.name + '，' + item.name);
   for (const button of el('rooms').children) {
@@ -368,7 +370,7 @@ function choose(item, autoplay = false) {
   document.title = 'Zoe · 移动端光线追踪 · ' + item.room.name;
   const hash = item === items[0] ? '' : '#' + item.id;
   if (location.hash !== hash) history.replaceState(null, '', location.pathname + location.search + hash);
-  if (split === 0 || split === 100) setSplit(savedSplit);
+  setSplit(split === 0 || split === 100 ? savedSplit : split);
   delayedLoad();
   loadPreview(item);
   if (item.frames) prepareVideo(item, autoplay);

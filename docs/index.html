@@ -14,8 +14,8 @@
     <script>
       try { if (localStorage.getItem('zoe-skin') === 'dark') document.documentElement.dataset.skin = 'dark'; } catch {}
     </script>
-    <script type="module" crossorigin src="./assets/gallery-R-Ah1cd4.js"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-CaBzNvls.css">
+    <script type="module" crossorigin src="./assets/gallery-fkGT_kEb.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-BFnjacoU.css">
   </head>
   <body>
     <header>
@@ -46,7 +46,7 @@
               <div class="divider"><span class="grip" data-icon="split"></span></div>
             </div>
             <div class="flags">
-              <button class="flag" id="off" title="单独查看光栅化，再按一次恢复对比"><i></i>光栅化</button>
+              <button class="flag" id="off" title="单独查看光栅化，再按一次恢复对比"><i></i><span id="rasterLabel">光栅化</span></button>
               <button class="flag" id="on" title="单独查看光线追踪，再按一次恢复对比"><i></i>光线追踪</button>
             </div>
             <div class="message" id="message" role="status" hidden></div>
@@ -99,6 +99,7 @@
       <dl>
         <div><dt>采集环境</dt><dd>Windows · Android Vulkan Preview</dd></div>
         <div><dt>采集内容</dt><dd>19 组画面 · 3 段漫游 · 2 段角色移动</dd></div>
+        <div><dt>宴会厅</dt><dd>光栅化侧关闭了屏幕空间反射（Overlay SSR）。</dd></div>
         <div><dt>画质设置</dt><dd>Quality 1 · 阴影与反射均为 0.75 倍分辨率</dd></div>
       </dl>
       <p class="fine">这些画面来自编辑器内运行的游戏。视频帧率仅用于回放，不能代表手机上的实时性能。</p>
