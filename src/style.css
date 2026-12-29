@@ -123,7 +123,6 @@ h1 { font: bold clamp(38px, 3.45vw, 52px)/1.2 var(--serif); letter-spacing: -.03
 }
 .flags { top: 0; padding: calc(var(--pad) * .85) var(--pad) 0; }
 .flag, #expand, .center-action {
-  background: #14140fee;
   background: rgb(17 17 13 / 61%);
   backdrop-filter: blur(14px);
   border: 1px solid #ffffff40;
@@ -154,6 +153,8 @@ h1 { font: bold clamp(38px, 3.45vw, 52px)/1.2 var(--serif); letter-spacing: -.03
 #player { display: flex; flex: 1; align-items: center; min-width: 0; gap: 12px; text-shadow: 0 1px 5px #0007; }
 #player span, #speed, #strip small { font: 500 14px/1.2 'Segoe UI', sans-serif; font-variant-numeric: tabular-nums; }
 #speed { width: 40px; height: 36px; }
+#quality { padding: 5px 9px; font-size: 13px; border-radius: 7px; border: 1px solid #fff6; background: #1614107a; }
+#quality:hover { background: #161410cc; }
 #play { margin-left: -8px; }
 #time {
   --played: 0%;
@@ -336,6 +337,7 @@ footer i { margin: 0 5px; }
   #player { gap: 7px; }
   #player span, #speed { font-size: 11px; }
   #speed { width: 26px; }
+  #quality { padding: 4px 6px; font-size: 11px; }
   #play { margin-left: -6px; }
   .center-action, .message { padding: 5px 10px; font-size: 12px; }
   .tools { margin: 15px 0; gap: 6px; }

@@ -23,7 +23,14 @@ const items = rooms.flatMap(room => room.shots.map(([id, name, frames]) => ({
 })));
 let active, frameList, video, videoFrame, split = 50, speed = 1;
 let dragging = false, seeking = false, resume = false, savedSplit = 50;
-let loadingTimer;
+let loadingTimer, touchOrigin, preview, preferredQuality;
+const quality = el('quality');
+function pickQuality() {
+  if (preferredQuality) return preferredQuality;
+  const net = navigator.connection;
+  const slow = net?.saveData || net?.downlink < 8 || /2g|3g/.test(net?.effectiveType);
+  return slow || matchMedia('(max-width: 720px)').matches ? 'sd' : 'hd';
+}
 const lastImage = new Map();
 
 document.querySelectorAll('[data-icon]').forEach(node => node.innerHTML = icon(node.dataset.icon));
@@ -46,13 +53,20 @@ el('theme').onclick = () => {
   try { localStorage.setItem('zoe-skin', document.documentElement.dataset.skin); } catch {}
 };
 
-function draw(source) {
-  if (source !== video || source.readyState < 2 || source.seeking) return;
-  const { width, height } = canvas;
+function drawPair(source, width, height) {
+  if (canvas.width !== width || canvas.height !== height) {
+    canvas.width = width;
+    canvas.height = height;
+  }
   const cut = Math.round(width * split / 100);
   if (cut) context.drawImage(source, 0, 0, cut, height, 0, 0, cut, height);
   if (cut < width) context.drawImage(source, cut, height, width - cut, height, cut, 0, width - cut, height);
   canvas.hidden = false;
+}
+function draw(source) {
+  if (source !== video || source.readyState < 2 || source.seeking || !source.videoWidth) return;
+  preview = null;
+  drawPair(source, source.videoWidth, source.videoHeight / 2);
   if (!seeking) setTime(Math.min(active.frames - 1, Math.round(source.currentTime * fps)));
 }
 function setSplit(n) {
@@ -63,7 +77,8 @@ function setSplit(n) {
   stage.classList.toggle('single', split === 0 || split === 100);
   el('off').setAttribute('aria-pressed', split === 100);
   el('on').setAttribute('aria-pressed', split === 0);
-  if (video) draw(video);
+  if (preview) drawPair(preview, preview.naturalWidth, preview.naturalHeight / 2);
+  else if (video) draw(video);
 }
 function solo(position) {
   if (split > 0 && split < 100) savedSplit = split;
@@ -80,10 +95,23 @@ range.onpointerdown = event => {
   range.setPointerCapture(event.pointerId);
   dragging = true;
   range.classList.add('dragging');
+  if (event.pointerType === 'touch') touchOrigin = { x: event.clientX, y: event.clientY };
+  else move(event);
+};
+// Consume horizontal swipes so a fling cannot swallow the next tap. Keep vertical page scrolling native.
+range.addEventListener('touchmove', event => {
+  if (!touchOrigin || event.touches.length !== 1 || !event.cancelable) return;
+  const point = event.touches[0];
+  if (Math.abs(point.clientX - touchOrigin.x) > Math.abs(point.clientY - touchOrigin.y)) event.preventDefault();
+}, { passive: false });
+range.onpointermove = event => {
+  if (!dragging || !event.isPrimary) return;
+  if (touchOrigin && Math.abs(event.clientX - touchOrigin.x) < Math.abs(event.clientY - touchOrigin.y)) return;
   move(event);
 };
-range.onpointermove = event => { if (dragging && event.isPrimary) move(event); };
+range.onpointerup = event => { if (dragging && event.isPrimary) move(event); };
 range.onlostpointercapture = () => {
+  touchOrigin = null;
   dragging = false;
   range.classList.remove('dragging');
 };
@@ -108,20 +136,35 @@ function delayedLoad() {
   clearTimeout(loadingTimer);
   loadingTimer = setTimeout(() => showMessage('加载中…'), 420);
 }
+function loadPreview(item) {
+  const img = new Image();
+  img.fetchPriority = 'high';
+  img.onload = () => {
+    if (active !== item || el('photos').childElementCount || !canvas.hidden) return;
+    preview = img;
+    drawPair(img, img.naturalWidth, img.naturalHeight / 2);
+    if (!el('retry').hidden || (video && !video.paused)) return;
+    showMessage();
+  };
+  img.src = item.path + '-preview.webp';
+}
+
 async function loadPhotos(item) {
   const photos = ['rt', 'raster'].map(kind => {
     const img = new Image();
     img.alt = '';
     img.draggable = false;
     img.className = kind;
-    img.fetchPriority = 'high';
+    img.fetchPriority = 'auto';
     img.src = item.path + '-' + kind + '.webp';
     return img;
   });
   try {
     await Promise.all(photos.map(img => img.decode()));
-    if (active !== item) return;
+    if (active !== item || (video && (video.readyState >= 2 || !video.paused))) return;
     el('photos').replaceChildren(...photos);
+    preview = null;
+    canvas.hidden = true;
     if (!video || (!video.error && video.paused)) showMessage();
   } catch {
     if (active === item && !video) showMessage('画面暂时未加载', true);
@@ -153,22 +196,22 @@ function stopMedia() {
 function startPlayback() {
   const source = video;
   if (!source) return;
-  if (source.ended) source.currentTime = 0;
+  if (source.ended || source.currentTime >= (active.frames - 1) / fps) source.currentTime = 0;
   source.play().catch(error => {
     if (source !== video || error.name === 'AbortError') return;
     showMessage(error.name === 'NotAllowedError' ? '点击播放开始对比' : '暂时无法播放此视频', true);
     playIcon(false);
   });
 }
-function prepareVideo(item, autoplay) {
+function prepareVideo(item, autoplay, startFrame = null) {
   const source = document.createElement('video');
   video = source;
   source.muted = true;
   source.playsInline = true;
-  source.preload = 'metadata';
+  source.preload = autoplay || startFrame !== null ? 'auto' : 'none';
   source.playbackRate = speed;
   timeline.max = item.frames - 1;
-  setTime(0);
+  setTime(startFrame ?? 0);
   el('duration').textContent = clock(Math.round(item.frames / fps));
   playIcon(false);
   // One decoded frame contains both views, vertically stacked in the same timebase.
@@ -196,14 +239,31 @@ function prepareVideo(item, autoplay) {
   };
   source.onended = () => { if (video === source) setTime(item.frames - 1); };
   source.onerror = () => { if (video === source) showMessage('暂时无法播放此视频', true); };
-  source.src = item.path + '.mp4';
+  const tier = pickQuality();
+  quality.textContent = tier === 'sd' ? '流畅' : '高清';
+  quality.title = tier === 'sd' ? '切换至高清 · 1440 × 784' : '切换至流畅 · 720 × 392';
+  quality.setAttribute('aria-label', '当前为' + quality.textContent + '，' + quality.title);
+  source.src = item.path + (tier === 'sd' ? '-sd.mp4' : '.mp4');
+  if (startFrame) source.currentTime = (startFrame + 0.1) / fps;
   if (source.requestVideoFrameCallback) videoFrame = source.requestVideoFrameCallback(present);
   if (autoplay) startPlayback();
 }
+quality.onclick = () => {
+  if (!video) return;
+  const frame = Number(timeline.value);
+  const playing = !video.paused;
+  preferredQuality = quality.textContent === '高清' ? 'sd' : 'hd';
+  stopMedia();
+  showMessage();
+  if (frame || playing) delayedLoad();
+  prepareVideo(active, playing, frame);
+};
 play.onclick = () => {
   if (!video) return;
-  if (video.paused) startPlayback();
-  else video.pause();
+  if (video.paused) {
+    if (video.readyState < 2) delayedLoad();
+    startPlayback();
+  } else video.pause();
 };
 timeline.onpointerdown = () => {
   if (!video) return;
@@ -215,6 +275,7 @@ timeline.oninput = () => {
   if (!video) return;
   const frame = Number(timeline.value);
   setTime(frame);
+  video.preload = 'auto';
   video.currentTime = (frame + 0.1) / fps;
 };
 function endSeek() {
@@ -288,6 +349,7 @@ function choose(item, autoplay = false) {
   stopMedia();
   showMessage();
   active = item;
+  preview = null;
   canvas.hidden = true;
   el('photos').replaceChildren();
   if (!item.frames) lastImage.set(item.room.key, item);
@@ -308,8 +370,9 @@ function choose(item, autoplay = false) {
   if (location.hash !== hash) history.replaceState(null, '', location.pathname + location.search + hash);
   if (split === 0 || split === 100) setSplit(savedSplit);
   delayedLoad();
-  loadPhotos(item);
+  loadPreview(item);
   if (item.frames) prepareVideo(item, autoplay);
+  if (!autoplay || !item.frames) loadPhotos(item);
   renderStrip();
 }
 function advance(step) {

@@ -9,8 +9,8 @@ export default defineConfig({
     emptyOutDir: false,
     rolldownOptions: {
       output: {
-        entryFileNames: 'assets/gallery.js',
-        assetFileNames: 'assets/[name][extname]',
+        entryFileNames: 'assets/gallery-[hash].js',
+        assetFileNames: 'assets/[name]-[hash][extname]',
       },
     },
   },

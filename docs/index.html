@@ -9,13 +9,13 @@
     <meta property="og:description" content="在三个室内场景中，拖动分界线查看光追反射与阴影。">
     <meta property="og:image" content="https://robin-zoe.github.io/media/club-02-rt.webp">
     <meta property="og:type" content="website">
-    <link rel="icon" href="./assets/mark.svg" type="image/svg+xml">
+    <link rel="icon" href="./assets/mark-DwkY7er_.svg" type="image/svg+xml">
     <title>Zoe · 移动端光线追踪</title>
     <script>
       try { if (localStorage.getItem('zoe-skin') === 'dark') document.documentElement.dataset.skin = 'dark'; } catch {}
     </script>
-    <script type="module" crossorigin src="./assets/gallery.js"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index.css">
+    <script type="module" crossorigin src="./assets/gallery-R-Ah1cd4.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-CaBzNvls.css">
   </head>
   <body>
     <header>
@@ -60,6 +60,7 @@
                 <span id="current">00:00</span>
                 <input id="time" type="range" aria-label="播放进度" min="0" max="1" value="0" step="1">
                 <span id="duration"></span>
+                <button id="quality"></button>
                 <button id="speed" aria-label="切换播放速度">1×</button>
               </div>
               <button id="expand" class="round" aria-label="全屏查看" title="全屏查看" data-icon="expand"></button>
@@ -94,7 +95,7 @@
       <p class="label">ZOE &nbsp; / &nbsp; UE 5.7</p>
       <h2 id="infoTitle">关于这组画面</h2>
       <p>我在 UE 5.7 的移动端渲染管线中实现了光线追踪阴影和反射。这里选了三处室内场景，展示窗棂投影、地面倒影，以及人物走过时倒影的变化。</p>
-      <p>左侧为光栅化，右侧开启移动端光追。两版使用相同的机位和镜头轨迹。漫游和角色片段以每秒 25 帧呈现，左右画面逐帧配对。</p>
+      <p>左侧为光栅化，右侧开启移动端光追。两版使用相同的机位和镜头轨迹。漫游和角色片段以每秒 25 帧呈现，左右画面逐帧配对。点击播放器里的「流畅」或「高清」可以切换清晰度。</p>
       <dl>
         <div><dt>采集环境</dt><dd>Windows · Android Vulkan Preview</dd></div>
         <div><dt>采集内容</dt><dd>19 组画面 · 3 段漫游 · 2 段角色移动</dd></div>
