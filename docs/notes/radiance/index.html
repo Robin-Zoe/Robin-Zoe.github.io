@@ -11,8 +11,8 @@
   <link rel="canonical" href="https://robin-zoe.github.io/notes/radiance/">
   <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2040%2040%22%20fill%3D%22none%22%3E%0A%20%20%3Cg%20stroke%3D%22%23bb522e%22%20stroke-linejoin%3D%22round%22%20stroke-linecap%3D%22round%22%20stroke-width%3D%222.2%22%3E%0A%20%20%20%20%3Cpath%20d%3D%22m20%202%2017%2010-17%2010L3%2012Z%22%20fill%3D%22%23bb522e%22%20fill-opacity%3D%22.09%22%2F%3E%0A%20%20%20%20%3Cpath%20d%3D%22m3%2020%2017%2010%2017-10M3%2028l17%2010%2017-10%22%2F%3E%0A%20%20%20%20%3Cpath%20d%3D%22M20%202v20m-8.5-5%2017-10%22%2F%3E%0A%20%20%3C%2Fg%3E%0A%3C%2Fsvg%3E%0A">
   <script>try{if(localStorage.getItem('zoe-skin')==='dark')document.documentElement.dataset.skin='dark'}catch{}</script>
-  <link rel="stylesheet" href="../reader.css">
-  <script src="../reader.js" defer></script>
+  <link rel="stylesheet" href="../reader.css?v=2">
+  <script src="../reader.js?v=2" defer></script>
 </head>
 <body>
   <header><a class="brand" href="../../" aria-label="Zoe 主页"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" fill="none">
@@ -26,7 +26,7 @@ Zoe</a>
     <a href="../../#articles">学习笔记</a><button id="skin" type="button">深色模式</button></header>
   <main>
     <div class="hero">
-      <div><div class="byline">Zoe <span>/</span> <time datetime="2025-12-13">2025.12.13</time></div>
+      <div><div class="byline">Zoe <span>/</span> <time datetime="2025-12-13">2025.12.13</time><a class="volume-link" href="../series-lumen/#radiance">连读本系列 ↗</a></div>
         <h1><span>UE5 Lumen 学习笔记（二）</span>探针里存的到底是哪一种光</h1></div>
       <svg viewBox="0 0 300 200" aria-hidden="true" stroke="currentColor" stroke-width="1.2" fill="none" stroke-linejoin="round">
     <pattern id="dots-1" width="12" height="12" patternUnits="userSpaceOnUse"><circle cx="6" cy="6" r=".7" stroke="none" fill="currentColor" opacity=".22"/></pattern>
@@ -40,15 +40,41 @@ Zoe</a>
    <circle cx="151" cy="126" r="6" fill="var(--accent)" stroke="none"/></svg>
     </div>
     <div class="layout">
-      <aside><nav aria-label="本文目录"><span>本文目录</span><a href="#s1">方向信息什么时候能丢</a><a href="#s2">三种探针放在哪里</a><a href="#s3">球谐系数是哪一种光</a><a href="#s4">延伸阅读</a></nav></aside>
+      <aside>
+        <button id="tocSwitch" type="button" aria-expanded="false" aria-controls="toc">本文目录<span aria-hidden="true">＋</span></button>
+        <nav id="toc" aria-label="本文目录"><span>本文目录</span><a href="#s1">方向信息什么时候能丢</a><a href="#s2">先给书页算一个具体的值</a><a href="#s3">如果每个方向只打一根射线</a><a href="#s4">三种探针放在哪里</a><a href="#s5">顺着世界空间网格找一颗探针</a><a href="#s6">为什么查同一扇窗，八颗探针看的方向还不一样</a><a href="#s7">格子跟着相机滑动，要不要整片重算</a><a href="#s8">球谐系数是哪一种光</a><a href="#s9">把两次积分拆开看</a><a href="#s10">回去看那个叫 IrradianceSH 的变量</a><a href="#s11">延伸阅读</a></nav>
+      </aside>
       <article><p>我把笔记翻了一遍，发现自己给三张完全不同的图都写了“Probe 存光照”。过几天再看，还是说不清它们能不能互相替换。</p>
 <p>拿窗边的一本书做个小实验。书摊开一半，一页朝向窗户，另一页背着窗户。两页纸离得很近，颜色也一样，亮度却差了许多。如果附近的探针只存了一个 RGB，我该把这个值给哪一页？</p>
+<p>上篇算墙上的砖，用 Card UV 就能指到它。今天把一颗探针放到书脊上方一公分，探针悬在空中。这里没有砖，没有材质，连法线都没有。那把它放在这儿，究竟能计算出什么？</p>
+<p>我先把 <code>LumenRadiosity.usf</code> 里看到的几样东西记在下面。读到最后再回来解释，为什么有个名字里带 Irradiance 的变量，还能乘一次漫反射传递函数。</p>
+<pre><code class="language-text">WorldRayDirection    这条射线朝哪里发
+TraceRadiance        从那个方向看见什么
+IrradianceSH         一组带方向信息的系数
+RadiosityTexel       最后真正接收光的表面纹素
+</code></pre>
 <h2 id="s1">方向信息什么时候能丢</h2>
 <p>在空间中的一点，朝窗户看和朝天花板看，得到的入射辐亮度（Radiance）可以差很多。把这些方向的光投到一张法线为 n 的纸上，再加起来，就得到辐照度（Irradiance）。</p>
 <div class="equation"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><mi>E</mi><mo stretchy="false">(</mo><mi>n</mi><mo stretchy="false">)</mo><mo>=</mo><msub><mo>∫</mo><msup><mi mathvariant="normal">Ω</mi><mo>+</mo></msup></msub><msub><mi>L</mi><mi>i</mi></msub><mo stretchy="false">(</mo><mi>ω</mi><mo stretchy="false">)</mo><mtext> </mtext><mi>max</mi><mo>⁡</mo><mo stretchy="false">(</mo><mn>0</mn><mo separator="true">,</mo><mi>n</mi><mo>⋅</mo><mi>ω</mi><mo stretchy="false">)</mo><mtext> </mtext><mi mathvariant="normal">d</mi><mi>ω</mi></mrow><annotation encoding="application/x-tex">E(n)=\int_{\Omega^+} L_i(\omega)\,\max(0,n\cdot\omega)\,\mathrm d\omega</annotation></semantics></math></span></div>
 <p>假设窗户只占很小的一片立体角，贡献可以近似为一个方向。正对窗户时余弦是 1，转过 60° 后是 0.5，背过去就收不到这部分直射光了。换了法线，积分结果也跟着变。</p>
 <p>拿到 E 后，理想漫反射纸张反射出去的辐亮度还要乘反照率，再除以 π。这个 π 很容易算两遍，尤其是一个函数名里已经带着 Irradiance，下游又给它套了漫反射公式的时候。</p>
-<h2 id="s2">三种探针放在哪里</h2>
+<h2 id="s2">先给书页算一个具体的值</h2>
+<p>窗户方向的亮度取 20，立体角暂取 0.1 sr。这里取一个颜色通道，借用窄小光源的近似。在其余环境再加一层各方向都一样的底光，辐亮度取 0.2。这层光怎么加？我开始算的是 0.2 × 2π，理由是半球一共 2π 球面度。画一下就发现漏乘了斜入射的投影。</p>
+<p>取纸面法线为极轴，方向和它的夹角为 θ。极角从 θ 走到 θ+dθ 时，单位球上划出一圈窄带。窄带周长为 2π sinθ，宽为 dθ。把这一圈入射光都投到纸上，还要乘 cosθ。</p>
+<div class="equation"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><msub><mi>E</mi><mrow><mi mathvariant="normal">s</mi><mi mathvariant="normal">k</mi><mi mathvariant="normal">y</mi></mrow></msub><mo>=</mo><mn>0.2</mn><msubsup><mo>∫</mo><mn>0</mn><mrow><mi>π</mi><mi mathvariant="normal">/</mi><mn>2</mn></mrow></msubsup><mn>2</mn><mi>π</mi><mi>sin</mi><mo>⁡</mo><mi>θ</mi><mi>cos</mi><mo>⁡</mo><mi>θ</mi><mtext> </mtext><mi>d</mi><mi>θ</mi><mo>=</mo><mn>0.2</mn><mi>π</mi><mi mathvariant="normal">.</mi></mrow><annotation encoding="application/x-tex">E_{\rm sky}=0.2\int_0^{\pi/2} 2\pi\sin\theta\cos\theta\,d\theta=0.2\pi.</annotation></semantics></math></span></div>
+<p>于是翻书的过程只剩窗户那一项在动。规定 α 是纸面朝向和窗户方向的夹角，纸的反照率取 0.8，窗户的 20 作为底光之上的增量。</p>
+<div class="equation"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><msub><mi>L</mi><mi>o</mi></msub><mo stretchy="false">(</mo><mi>α</mi><mo stretchy="false">)</mo><mo>=</mo><mfrac><mn>0.8</mn><mi>π</mi></mfrac><mrow><mo fence="true">[</mo><mn>0.2</mn><mi>π</mi><mo>+</mo><mn>2</mn><mi>max</mi><mo>⁡</mo><mo stretchy="false">(</mo><mn>0</mn><mo separator="true">,</mo><mi>cos</mi><mo>⁡</mo><mi>α</mi><mo stretchy="false">)</mo><mo fence="true">]</mo></mrow><mi mathvariant="normal">.</mi></mrow><annotation encoding="application/x-tex">L_o(\alpha)=\frac{0.8}{\pi}\left[0.2\pi+2\max(0,\cos\alpha)\right].</annotation></semantics></math></span></div>
+<div class="demo" data-lab="book"></div>
+<p>书页平对窗户时约为 0.669，偏过 60° 后约为 0.415，完全背向窗户时还剩 0.16。翻到 90° 附近，现实里的窗户有面积，窗上半和下半消失的时刻会稍有区别。这里收成一个方向，所以曲线的拐点很硬。我们还假定翻动书页不挡住探针，现实中书页挡住窗光，入射分布也变了。</p>
+<p>这组数字有个很方便的检查办法。把窗户贡献设成零，然后把纸的反照率改成 1。均匀环境给 0.2，纸也应该反出 0.2。要是最后读出来 0.628 或者 0.064，沿着着色路径查一遍 π 通常就有收获。</p>
+<h2 id="s3">如果每个方向只打一根射线</h2>
+<p>假设手上只有 64 个方向。把整球切成 64 块相同的立体角，每块取一根射线代表它。每根要替约 0.196 sr 的范围说话。刚才那扇窗只有 0.1 sr，一根也落不进去怎么办？窗户的增量就丢了。碰巧有一根落进去，正对窗户时这一项约是 20 × 0.196，几乎是刚才算出来的两倍。</p>
+<p>这里有两个不同的误差。探针压根没有看到窗户，后面再多存几阶 SH 也没法凭空补出它。若已经准确采到窗户，压成低阶 SH 以后变成一个很宽的亮斑，那才轮到表示精度的问题。实际读图时可以分别看射线结果、过滤结果和最终表示。</p>
+<p>有了不均匀采样，不能再让每根射线都代表 4π/64。按整球上的密度 p 生成方向，试着用它来算刚才的 E。</p>
+<div class="equation"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><mover accent="true"><mi>E</mi><mo stretchy="true">^</mo></mover><mo stretchy="false">(</mo><mi>n</mi><mo stretchy="false">)</mo><mo>=</mo><mfrac><mn>1</mn><mi>N</mi></mfrac><munderover><mo>∑</mo><mrow><mi>i</mi><mo>=</mo><mn>1</mn></mrow><mi>N</mi></munderover><mfrac><mrow><msub><mi>L</mi><mi>i</mi></msub><mo stretchy="false">(</mo><msub><mi>ω</mi><mi>i</mi></msub><mo stretchy="false">)</mo><mi>max</mi><mo>⁡</mo><mo stretchy="false">(</mo><mn>0</mn><mo separator="true">,</mo><mi>n</mi><mo>⋅</mo><msub><mi>ω</mi><mi>i</mi></msub><mo stretchy="false">)</mo></mrow><mrow><mi>p</mi><mo stretchy="false">(</mo><msub><mi>ω</mi><mi>i</mi></msub><mo stretchy="false">)</mo></mrow></mfrac><mi mathvariant="normal">.</mi></mrow><annotation encoding="application/x-tex">\widehat E(n)=\frac1N\sum_{i=1}^{N}
+\frac{L_i(\omega_i)\max(0,n\cdot\omega_i)}{p(\omega_i)}.</annotation></semantics></math></span></div>
+<p>代入均匀整球分布 1/(4π)，就能得到上面那种算法。若只在某一张纸的正面半球均匀取样，密度改成 1/(2π)。这回算这张纸没问题，把探针转送给另一张朝向相反的纸时，恰好缺了另一半数据。放在空中的探针为什么值得保留整球信息，到这里就很具体了。</p>
+<h2 id="s4">三种探针放在哪里</h2>
 <div class="table-scroll"><table>
 <thead>
 <tr>
@@ -74,11 +100,80 @@ Zoe</a>
 </tr>
 </tbody></table></div>
 <p>世界空间探针画出来像一堆小球。我之前一直想知道射线到底会碰到哪个球。换成“在这个位置，沿这个方向查询缓存”就好理解了。小球标记了数据存放的位置。查询时还要选层级，找邻近探针，处理方向、距离与插值。把球当成房间里真实的相交几何，反倒绕远了。</p>
-<h2 id="s3">球谐系数是哪一种光</h2>
+<h2 id="s5">顺着世界空间网格找一颗探针</h2>
+<p>先读 <code>LumenRadianceCacheInterpolation.ush</code>。我在 <code>GetRadianceProbeCoordFloat</code> 附近画了个三维网格。把相机附近铺得密一些，远处再用边长更大的格子套起来，就有了多层 Clipmap。层级越粗，同样多的格子能管越大一块区域，过门框时丢掉的位置细节也越多。</p>
+<p>假定这一层探针中心间隔 2 米，在同一套世界坐标里，第一颗中心是 (1,1,1)。查询点 (3.5,4,2.5) 相对它减原点再除以步长，得到 (1.25,1.5,0.75)。这儿已经把半格偏移算进第一颗中心了。向下取整是 (1,1,0)，小数部分是 (0.25,0.5,0.75)。</p>
+<p>把 Z 方向的两层拆开，不怕三线性插值看晕。</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>相对下角的 x、y</th>
+<th align="right">z=0 这一层</th>
+<th align="right">z=1 这一层</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>0,0</td>
+<td align="right">0.09375</td>
+<td align="right">0.28125</td>
+</tr>
+<tr>
+<td>1,0</td>
+<td align="right">0.03125</td>
+<td align="right">0.09375</td>
+</tr>
+<tr>
+<td>0,1</td>
+<td align="right">0.09375</td>
+<td align="right">0.28125</td>
+</tr>
+<tr>
+<td>1,1</td>
+<td align="right">0.03125</td>
+<td align="right">0.09375</td>
+</tr>
+</tbody></table></div>
+<p>加起来正好是 1。只看距离，z=1 这层 x=0 的两颗贡献大些。若墙从格子正中间穿过，位于隔壁亮房间的探针也能分到很大的权重。光凭这张表当然保证不了两边不串光。接下来得看近处有没有被真实追踪挡住、探针位置是不是被推离了墙内，以及这条路径具体怎样处理可见性。</p>
+<p>还有两个经常写混的下标。表里八个是逻辑坐标。<code>GetProbeIndexFromIndirectionTexture</code> 查的是这一个格子现在对应探针池的哪一个槽。<code>GetProbeWorldPosition</code> 还会结合实际的偏移。下标连续的两颗探针未必在屋里紧贴着，逻辑上挨着的两颗也没必要在 Atlas 上挨着。</p>
+<h2 id="s6">为什么查同一扇窗，八颗探针看的方向还不一样</h2>
+<p>设窗户中心在 (0,4)，查询点在 (0,0)，沿正 Y 看正好对着它。左边有颗探针在 (-1,0)。如果照抄正 Y，它看的是 (-1,4)。窗户只有半米宽时，很有可能看到一堵墙。真正看向窗心，方向应该沿 (1,4)，偏了约 14°。</p>
+<p>可我查缓存的时候真知道窗心离我四米吗？如果已经知道精确交点，很多时候也不用查这个近似了。看 <code>SampleRadianceCacheProbeWithParallaxCorrection</code> 里走球面近似的分支。给探针套一个半径 R 的球，从查询点 X 沿 d 打到这个球的远侧交点 Y，再让探针 P 往 Y 看。</p>
+<div class="equation"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><mo stretchy="false">∥</mo><mi>X</mi><mo>+</mo><mi>t</mi><mi>d</mi><mo>−</mo><mi>P</mi><msup><mo stretchy="false">∥</mo><mn>2</mn></msup><mo>=</mo><msup><mi>R</mi><mn>2</mn></msup><mo separator="true">,</mo><mspace width="2em"/><msub><mi>ω</mi><mi>P</mi></msub><mo>=</mo><mfrac><mrow><mi>X</mi><mo>+</mo><mi>t</mi><mi>d</mi><mo>−</mo><mi>P</mi></mrow><mrow><mo stretchy="false">∥</mo><mi>X</mi><mo>+</mo><mi>t</mi><mi>d</mi><mo>−</mo><mi>P</mi><mo stretchy="false">∥</mo></mrow></mfrac><mi mathvariant="normal">.</mi></mrow><annotation encoding="application/x-tex">\lVert X+t d-P\rVert^2=R^2,\qquad
+\omega_P=\frac{X+t d-P}{\lVert X+t d-P\rVert}.</annotation></semantics></math></span></div>
+<p>上面的二维例子里，选 R=√17，刚好能回到 (0,4)。改成 R=2，交点变成 (0,√3)，就向右偏到 30°。真实遮挡物有远有近，一颗球当然拟合不好所有深度。实现里还会做幅度补偿，缓和往格点靠近时产生的亮暗格纹。球的作用在这里终于说得通了。几何追踪没多出一个球形遮挡物。</p>
+<p>改过方向后再去找方向图。这里的二维坐标来自球面方向映射，一整块小图才属于一颗探针。如果将这块图当成从某只相机截出来的透视图去读，边缘处方向接续和旁边那一圈补边都会显得很奇怪。</p>
+<h2 id="s7">格子跟着相机滑动，要不要整片重算</h2>
+<p>我先假定一维上只放 5 颗，原来覆盖世界格子 10 到 14。镜头移动一个格子后变成 11 到 15。11 到 14 还能沿用，10 对应的槽有机会收回来给 15。若按本帧数组下标相同直接读上一帧，所有格子就都错了一格。</p>
+<p>在 <code>LumenRadianceCache.cpp</code> 可以按下面的名字找。不同用途的 Cache 会根据配置省掉一些环节。</p>
+<ol>
+<li>先看谁在标记要用的探针。比如 <code>MarkRadianceProbes(ScreenProbes)</code>，需求来自当前要做屏幕探针计算的区域。</li>
+<li>找 <code>UpdateCacheForUsedProbes</code> 和 <code>AllocateUsedProbes</code>，看旧槽能否继续用，新位置要不要领槽。</li>
+<li>跟 <code>SelectMaxPriorityBucket</code>、<code>AllocateProbeTraces</code>，分清有槽和本帧能刷新这两件事。短时间快速转身，缓存新露出的区域可能抢占预算。</li>
+<li>沿 <code>GenerateProbeTraceTiles</code> 到 <code>TraceFromProbes</code>。这边的射线起点已经是世界探针，别再拿屏幕像素的数量去乘它。</li>
+<li>看 <code>FilterProbeRadiance</code> 之后走向哪里。有的使用者要方向图和 Mip，有的配置会算 Irradiance 或准备遮挡数据。顺着真正绑定给下游的资源判断。</li>
+</ol>
+<h2 id="s8">球谐系数是哪一种光</h2>
 <p>SH 是表示方向函数的一种办法。只看到一组系数，还得去看写入它的函数有没有做过余弦卷积。</p>
 <p>例如在 Radiosity 的一种实现里，先把几个探针的入射光投到低阶球谐基上。假定某个表面纹素已经选好了四个探针，权重也固定下来。可以把各阶系数按权重插值，再用这个纹素自己的法线做余弦积分。线性运算允许这样换顺序。</p>
 <p>反过来，如果四个值已经分别按探针自己的法线积成了 RGB，再去混这四个数，就很难恢复书页转过 60° 以后该有的变化。读到一次纹理采样时，我现在会特意把“用的是谁的法线”写在旁边。</p>
-<h2 id="s4">延伸阅读</h2>
+<h2 id="s9">把两次积分拆开看</h2>
+<p>用一组实球谐基 Y 表示来光。先把每个方向上的值投到基上，得到系数 c。再把朝向 n 的截断余弦投到同一套基上，得到系数 h。只写一个通道。</p>
+<div class="equation"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><msub><mi>c</mi><mi>j</mi></msub><mo>=</mo><msub><mo>∫</mo><msup><mi>S</mi><mn>2</mn></msup></msub><msub><mi>L</mi><mi>i</mi></msub><mo stretchy="false">(</mo><mi>ω</mi><mo stretchy="false">)</mo><msub><mi>Y</mi><mi>j</mi></msub><mo stretchy="false">(</mo><mi>ω</mi><mo stretchy="false">)</mo><mtext> </mtext><mi>d</mi><mi>ω</mi><mo separator="true">,</mo><mspace width="1em"/><msub><mi>h</mi><mi>j</mi></msub><mo stretchy="false">(</mo><mi>n</mi><mo stretchy="false">)</mo><mo>=</mo><msub><mo>∫</mo><msup><mi>S</mi><mn>2</mn></msup></msub><mi>max</mi><mo>⁡</mo><mo stretchy="false">(</mo><mn>0</mn><mo separator="true">,</mo><mi>n</mi><mo>⋅</mo><mi>ω</mi><mo stretchy="false">)</mo><msub><mi>Y</mi><mi>j</mi></msub><mo stretchy="false">(</mo><mi>ω</mi><mo stretchy="false">)</mo><mtext> </mtext><mi>d</mi><mi>ω</mi></mrow><annotation encoding="application/x-tex">c_j=\int_{S^2}L_i(\omega)Y_j(\omega)\,d\omega,\quad
+h_j(n)=\int_{S^2}\max(0,n\cdot\omega)Y_j(\omega)\,d\omega</annotation></semantics></math></span></div>
+<p>两者相乘再积分，正交性把不同编号的交叉项消掉。保留 K 个基时，结果近似成 K 次乘加。</p>
+<div class="equation"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><mi>E</mi><mo stretchy="false">(</mo><mi>n</mi><mo stretchy="false">)</mo><mo>≃</mo><munderover><mo>∑</mo><mrow><mi>j</mi><mo>=</mo><mn>0</mn></mrow><mrow><mi>K</mi><mo>−</mo><mn>1</mn></mrow></munderover><msub><mi>c</mi><mi>j</mi></msub><msub><mi>h</mi><mi>j</mi></msub><mo stretchy="false">(</mo><mi>n</mi><mo stretchy="false">)</mo><mi mathvariant="normal">.</mi></mrow><annotation encoding="application/x-tex">E(n)\simeq\sum_{j=0}^{K-1}c_jh_j(n).</annotation></semantics></math></span></div>
+<p>最容易检查的是只剩常量的情形。取实正交归一基，第一项 Y₀=1/√(4π)。底光恒等于 0.2，所以 c₀=0.2√(4π)。刚才纸面算过截断余弦的积分为 π，所以 h₀=π/√(4π)。一乘就是 0.2π。这个结果跟书页朝向没关系，和前面那道积分对上了。</p>
+<p>窗户的方向性得靠后面的项。按常见的实正交归一球谐约定，截断余弦卷积对 l=0、1、2 各带的系数因子分别是 π、2π/3、π/4。把半球轴向设成 Z，令 t=cosθ，第 l 带的因子就能从下面这条式子算。</p>
+<div class="equation"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><msub><mi>a</mi><mi>l</mi></msub><mo>=</mo><mn>2</mn><mi>π</mi><msubsup><mo>∫</mo><mn>0</mn><mn>1</mn></msubsup><mi>t</mi><msub><mi>P</mi><mi>l</mi></msub><mo stretchy="false">(</mo><mi>t</mi><mo stretchy="false">)</mo><mtext> </mtext><mi>d</mi><mi>t</mi><mo separator="true">,</mo><mspace width="1em"/><msub><mi>P</mi><mn>0</mn></msub><mo>=</mo><mn>1</mn><mo separator="true">,</mo><mspace width="1em"/><msub><mi>P</mi><mn>1</mn></msub><mo>=</mo><mi>t</mi><mo separator="true">,</mo><mspace width="1em"/><msub><mi>P</mi><mn>2</mn></msub><mo>=</mo><mo stretchy="false">(</mo><mn>3</mn><msup><mi>t</mi><mn>2</mn></msup><mo>−</mo><mn>1</mn><mo stretchy="false">)</mo><mi mathvariant="normal">/</mi><mn>2.</mn></mrow><annotation encoding="application/x-tex">a_l=2\pi\int_0^1 tP_l(t)\,dt,\quad
+P_0=1,\quad P_1=t,\quad P_2=(3t^2-1)/2.</annotation></semantics></math></span></div>
+<p>注意这里写到第 2 阶是为了算数。源码里见到 <code>FTwoBandSHVector</code>，它只包括 l=0 和 1，两带一共 1+3=4 个基。即使射线追得很准，想用这几个数存下镜中每一根窗棂也太勉强了。漫反射能用得上它，正因为接收面本来就要把半球上很大一块范围加到一起。</p>
+<h2 id="s10">回去看那个叫 IrradianceSH 的变量</h2>
+<p><code>Radiosity/LumenRadiosity.usf</code> 的投影阶段，用的是方向的 SH 基函数和按采样密度校正的 TraceRadiance。积到表面纹素时才看到 <code>CalcDiffuseTransferSH</code> 吃进这个纹素的世界法线，跟加权后的系数做 <code>DotSH</code>。具体预曝光、归一化和截负值的位置还得跟着实现读。仅凭变量名就断言它已经是书页上最后那个标量，会少看后面半段。</p>
+<p>顺便把上面所说的交换顺序写出来。探针 i 的系数是向量 cᵢ，混合权重是 wᵢ。固定接收点的法线 n，整个计算可以写成</p>
+<div class="equation"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><mrow><mo fence="true">(</mo><munder><mo>∑</mo><mi>i</mi></munder><msub><mi>w</mi><mi>i</mi></msub><msub><mi>c</mi><mi>i</mi></msub><mo fence="true">)</mo></mrow><mo>⋅</mo><mi>h</mi><mo stretchy="false">(</mo><mi>n</mi><mo stretchy="false">)</mo><mo>=</mo><munder><mo>∑</mo><mi>i</mi></munder><msub><mi>w</mi><mi>i</mi></msub><mrow><mo fence="true">(</mo><msub><mi>c</mi><mi>i</mi></msub><mo>⋅</mo><mi>h</mi><mo stretchy="false">(</mo><mi>n</mi><mo stretchy="false">)</mo><mo fence="true">)</mo></mrow><mi mathvariant="normal">.</mi></mrow><annotation encoding="application/x-tex">\left(\sum_i w_i c_i\right)\cdot h(n)
+=\sum_i w_i\left(c_i\cdot h(n)\right).</annotation></semantics></math></span></div>
+<p>如果右边每项都换成 h(nᵢ)，或者各自先把负数截掉，等号通常就不成立了。书的两页离得再近，朝向仍然不同。我现在重读探针代码，会先找法线在哪一行第一次参与，再看此前留下来的量还能不能给另一张纸用。</p>
+<h2 id="s11">延伸阅读</h2>
 <ul>
 <li><a href="https://dev.epicgames.com/documentation/en-us/unreal-engine/lumen-global-illumination-and-reflections-in-unreal-engine">Epic · Lumen 全局光照与反射</a></li>
 <li><a href="https://advances.realtimerendering.com/s2022/SIGGRAPH2022-Advances-Lumen-Wright%20et%20al.pdf">Wright 等 · Lumen 中的世界空间缓存与 Final Gather</a></li>

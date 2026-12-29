@@ -11,8 +11,8 @@
   <link rel="canonical" href="https://robin-zoe.github.io/notes/restir-in-ue/">
   <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2040%2040%22%20fill%3D%22none%22%3E%0A%20%20%3Cg%20stroke%3D%22%23bb522e%22%20stroke-linejoin%3D%22round%22%20stroke-linecap%3D%22round%22%20stroke-width%3D%222.2%22%3E%0A%20%20%20%20%3Cpath%20d%3D%22m20%202%2017%2010-17%2010L3%2012Z%22%20fill%3D%22%23bb522e%22%20fill-opacity%3D%22.09%22%2F%3E%0A%20%20%20%20%3Cpath%20d%3D%22m3%2020%2017%2010%2017-10M3%2028l17%2010%2017-10%22%2F%3E%0A%20%20%20%20%3Cpath%20d%3D%22M20%202v20m-8.5-5%2017-10%22%2F%3E%0A%20%20%3C%2Fg%3E%0A%3C%2Fsvg%3E%0A">
   <script>try{if(localStorage.getItem('zoe-skin')==='dark')document.documentElement.dataset.skin='dark'}catch{}</script>
-  <link rel="stylesheet" href="../reader.css">
-  <script src="../reader.js" defer></script>
+  <link rel="stylesheet" href="../reader.css?v=2">
+  <script src="../reader.js?v=2" defer></script>
 </head>
 <body>
   <header><a class="brand" href="../../" aria-label="Zoe 主页"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" fill="none">
@@ -26,7 +26,7 @@ Zoe</a>
     <a href="../../#articles">学习笔记</a><button id="skin" type="button">深色模式</button></header>
   <main>
     <div class="hero">
-      <div><div class="byline">Zoe <span>/</span> <time datetime="2026-11-22">2026.11.22</time></div>
+      <div><div class="byline">Zoe <span>/</span> <time datetime="2026-11-22">2026.11.22</time><a class="volume-link" href="../series-restir/#restir-in-ue">连读本系列 ↗</a></div>
         <h1><span>ReSTIR 原理学习笔记（五）</span>在 UE 里跟一帧 ReSTIR</h1></div>
       <svg viewBox="0 0 300 200" aria-hidden="true" stroke="currentColor" stroke-width="1.2" fill="none" stroke-linejoin="round">
     <pattern id="dots-3" width="12" height="12" patternUnits="userSpaceOnUse"><circle cx="6" cy="6" r=".7" stroke="none" fill="currentColor" opacity=".22"/></pattern>
@@ -40,9 +40,14 @@ Zoe</a>
    <circle cx="39" cy="35" r="3.4" fill="var(--accent)" stroke="none"/><circle cx="87" cy="68" r="3.4" fill="var(--accent)" stroke="none"/><circle cx="120" cy="168" r="3.4" fill="var(--accent)" stroke="none"/><circle cx="174" cy="96" r="3.4" fill="var(--accent)" stroke="none"/><circle cx="220" cy="143" r="3.4" fill="var(--accent)" stroke="none"/><circle cx="247" cy="47" r="3.4" fill="var(--accent)" stroke="none"/></svg>
     </div>
     <div class="layout">
-      <aside><nav aria-label="本文目录"><span>本文目录</span><a href="#s1">在 Final Gather 处分开看</a><a href="#s2">同一个字段，前后两次含义</a><a href="#s3">复用时有没有重算整条光路</a><a href="#s4">换到 NVIDIA 的实现</a><a href="#s5">我会用哪几个值查错</a><a href="#s6">延伸阅读</a></nav></aside>
+      <aside>
+        <button id="tocSwitch" type="button" aria-expanded="false" aria-controls="toc">本文目录<span aria-hidden="true">＋</span></button>
+        <nav id="toc" aria-label="本文目录"><span>本文目录</span><a href="#s1">在 Final Gather 处分开看</a><a href="#s2">把一个池子在纹理窗口里拼回来</a><a href="#s3">同一个字段，前后两次含义</a><a href="#s4">第一帧存下什么，第二帧怎样找它</a><a href="#s5">复用时有没有重算整条光路</a><a href="#s6">在 Merge 里放一个断点</a><a href="#s7">最后一个池子怎样回到四个像素</a><a href="#s8">换到 NVIDIA 的实现</a><a href="#s9">我会用哪几个值查错</a><a href="#s10">延伸阅读</a></nav>
+      </aside>
       <article><p>把公式对到代码上时，我在一行赋值前停了很久。样本刚生成，<code>PDF</code> 存的是半球采样密度。隔了几行，里面装的却是光照亮度。再往下读，如果还按原来的意思理解这个字段，W 就怎么算都不对。</p>
 <p>这里对照两份实现。一份是 UE 5.7 中 Lumen 的实验性 ReSTIR Gather，另一份是带有 NVIDIA 采样间接光的 UE 分支。文中的入口以我读到的版本为准。</p>
+<p>之所以把这篇放在最后，是因为我发现同一个问题有三种看似合理的答案。问“ReSTIR 在哪里算材质”，可以指初始路径到墙上取光，可以指重采样时拿地板的 BRDF 给邻居打分，也可以指积分以后把漫反射颜色乘回去。只说一句“读 GBuffer”没法区分这三处。</p>
+<p>我用一块朝上的灰地砖来跟这帧。相机已经看到了地砖，窗户把墙上的一小块区域照亮。要算的是从那块墙反弹回地砖、最后又进到眼睛的光。为了能手算，先用灰度，后面再换成 RGB。下面的数值是按代码构造的例子，开关和入口以这次阅读的版本为准。</p>
 <h2 id="s1">在 Final Gather 处分开看</h2>
 <p>从 <code>LumenScreenProbeGather.cpp</code> 的 <code>RenderLumenFinalGather</code> 往下读。忽略与这个问题无关的分支，可以把几个入口记成下面这张表。</p>
 <div class="table-scroll"><table>
@@ -70,7 +75,69 @@ Zoe</a>
 </tr>
 </tbody></table></div>
 <p>这里每一行都是一个选择。看到了 <code>RenderLumenFinalGather</code>，还不能确定自己跑了 ReSTIR。以原型为例，<code>r.Lumen.ReSTIRGather</code> 默认关闭，<code>UseReSTIRGather</code> 还会检查硬件光追与平台支持。带 NVIDIA 集成的版本还要看前面有没有走进采样间接光的分支。</p>
-<h2 id="s2">同一个字段，前后两次含义</h2>
+<h3>先在 C++ 里把执行顺序圈出来</h3>
+<p>在带 NvRTX 集成的分支里，先看 <code>bRTXDIIndirectRanWithLumenGI</code> 对应的调用和返回。再看原生路径中 <code>GLumenIrradianceFieldGather</code> 的判断。走到 <code>UseReSTIRGather</code> 时，要同时满足运行时光追可用、Lumen 当前使用硬件追踪、该功能开关非零、平台支持这个原型。渲染图里能看到哪个事件比控制台里设了哪个值更可靠。</p>
+<p>继续打开 <code>LumenReSTIRGather.cpp</code>。我一开始照着函数定义出现的顺序看，把验证历史放到了帧尾。回到 <code>RenderLumenReSTIRGather</code> 里按资源的生产者重排，才看清它验证的是上一轮已经存在的东西。</p>
+<pre><code class="language-text">上帧时间池 ── 可选 ValidateReservoirs ─────┐
+                                         ↓
+当前深度、法线 → InitialSampling → TemporalResampling
+                                  或 ClearTemporalHistory
+                                         │
+                留给下一帧的时间池 ←─────┤
+                                         ↓
+                              SpatialResampling × N
+                                         ↓
+                               IntegrateAndUpsample
+                                         ↓
+上帧光照与统计量 ─────────────→ TemporalAccumulation
+                                         ↓
+                                  BilateralFilter
+</code></pre>
+<p>图里省略了短程 AO 等旁路，各项也都有自己的条件。<code>ClearTemporalHistory</code> 发生在时间合并所需的历史不成立等情况下。不能因为首帧缺少一次 TemporalResampling，就断定后面的空间重采样没有输入。</p>
+<h3>一条射线对应主画面里的几个像素</h3>
+<p>这份实现的 <code>DownsampleFactor</code> 初始值为 2。主视口若是 1920 × 1080，得到 960 × 540 个池子。若改成 1919 × 1079，两边仍向上取整，最右和最下一排所覆盖的有效像素更少。这里的 518400 是有效视口对应的格子数，实际分配还要看 SceneTextures 的 Extent。不能把它直接读成这帧实际作了多少次求交。</p>
+<p>我跟一个位置时会同时记三个坐标。一个是池子里的整数坐标，一个是这帧它代表的屏幕像素，另一个是完整缓冲里的采样 UV。<code>GetScreenCoordFromReservoirCoord</code> 恢复代表点。再考虑 ViewRect 起点和像素中心偏移，乘整个缓冲宽高的倒数才是读深度要用的位置。</p>
+<p>例如左边另一个视图占了 320 个像素，本视口的第一个像素中心在完整缓冲的 x = 320.5。直接拿池坐标乘二再除以本视口宽度会从另一张图读数据。即使没有分屏，分配尺寸比视口大的情况也会让右边的误差更明显。</p>
+<h2 id="s2">把一个池子在纹理窗口里拼回来</h2>
+<p>我先找 <code>StoreSample</code>，然后用 <code>LoadSample</code> 反过来确认。结构体在 Shader 里看着是一整块，落到纹理里时拆开了。</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>资源中的量</th>
+<th>在后面哪一步还会被读</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>RayDirection.xyz</td>
+<td>重建二次点位置，积分时与接收面法线点乘</td>
+</tr>
+<tr>
+<td>RayDirection.w</td>
+<td>读回时是选中样本的评分</td>
+</tr>
+<tr>
+<td>TraceRadiance.rgb</td>
+<td>从该方向带回的光，用来参与最终的 RGB 求值</td>
+</tr>
+<tr>
+<td>TraceHitDistance</td>
+<td>从原接收点沿原方向走多远能到达二次点</td>
+</tr>
+<tr>
+<td>TraceHitNormal</td>
+<td>计算换元比值的命中端法线，需要按写入格式解码</td>
+</tr>
+<tr>
+<td>Weights 的三个分量</td>
+<td>这轮累积的 wSum、代表次数 M 和归一化权重 W</td>
+</tr>
+<tr>
+<td>低分辨率的深度与法线</td>
+<td>找到接收面，验证历史和空间邻居是否合适</td>
+</tr>
+</tbody></table></div>
+<p>这里最容易看反的是两张法线图。假设相机看到一块地板，射线打到墙。低分辨率法线朝上，命中法线却水平。把前者拿去算墙面小片的投影面积，结果从第一条射线就错了。</p>
+<h2 id="s3">同一个字段，前后两次含义</h2>
 <p>打开 <code>LumenReSTIRGather.usf</code>，找到 <code>LumenInitialSamplingRGS</code>。光栅化已经提供了屏幕可见表面，射线从这里出发。沿一个半球方向追踪后，可以通过 Surface Cache 或适用的 Hit Lighting 路径取得光照。</p>
 <p>把赋值按发生顺序抄到纸上，我会给同一个字段起两个名字。</p>
 <div class="table-scroll"><table>
@@ -105,18 +172,132 @@ Zoe</a>
 <p>这条路径每个有效初始池只采一个方向。对一个正评分样本，忽略数值保护，M = 1，于是</p>
 <div class="equation"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><mi>W</mi><mo>=</mo><mfrac><mrow><mi>h</mi><mi mathvariant="normal">/</mi><mi>q</mi></mrow><mrow><mn>1</mn><mo>⋅</mo><mi>h</mi></mrow></mfrac><mo>=</mo><mfrac><mn>1</mn><mi>q</mi></mfrac></mrow><annotation encoding="application/x-tex">W = \frac{h/q}{1\cdot h} = \frac{1}{q}</annotation></semantics></math></span></div>
 <p>这个结果很有意思。既然 h 约掉了，为什么还要留着它？因为下一步 A 的池要和 B 的池比较。这个方向在自己的初始池里没有对手，到了相邻像素就有了。</p>
-<h2 id="s3">复用时有没有重算整条光路</h2>
+<h3>这个 PDF 是怎么从半球变成亮度的</h3>
+<p>我读的 <code>LumenInitialSamplingRGS</code> 调用 <code>UniformSampleHemisphere</code>。它产生一个局部方向，并把按立体角计的密度放在 w。把方向换到表面坐标系以后，沿它从地砖附近出发。起点做了位置偏移，范围受最大追踪距离限制。</p>
+<p>在启用了命中光照的变体里，往 <code>TraceAndCalculateRayTracedLighting</code> 读。在缓存方案里找 <code>TraceSurfaceCacheRay</code>。前者要在命中位置求材质和相应的光照，后者从场景的表面表示取值。两者都在回答墙朝地砖送来多少光。这里墙已经可以带颜色，后面还没用地砖的漫反射颜色给这束光染色。</p>
+<p>射线没命中时还要看天光处理。紧接着能看到预曝光、最大强度限制，以及写入样本。这里按 RGB 的最大分量决定是否等比例压低整组值，评分取到的是已经处理过的辐亮度。拿未曝光的原始发光颜色和纹理里的 .w 直接比较，往往还差了好几步。</p>
+<p>为了方便，设追踪和这些处理之后留下的颜色是 (3,3,3)，亮度为 3。均匀半球的 q 为 1/(2π)。把前面那张表换成数值，顺序如下。</p>
+<pre><code class="language-text">候选生成      xyz = wi         w = 0.159155
+拿到光照      RGB = (3,3,3)    h = 3
+入池          S   = 18.84956   M = 1
+写回方向      xyz = wi         w = 3
+归一化        W   = 6.28319
+</code></pre>
+<p>因此只要评分为正且没有碰到数值保护，很多初始池的 W 都会非常接近 6.28。它们存的 RGB 可以一个是亮墙，一个是暗角。若在这个阶段把 W 当作亮度可视化，一片颜色相同毫不奇怪。</p>
+<h3>如果初始池只收一条，为什么要先算 h</h3>
+<p>把灯换成两块墙。亮墙评分 3，暗墙 0.3。各自的初始 W 都是 2π。假定两个点几何关系一样，M 都为 1，J 为 1。把它们的记录放到一起，真正比较的是 6π 和 0.6π。亮墙会以 10/11 的概率留下。</p>
+<p>若它留下，合并后 W = 6.6π/(2×3) = 1.1π。暗墙留下则为 11π。两者的 RGB 在本例里只有明暗之分，乘各自的 W 都得到 3.3π。若两条射线方向不同，与地砖法线的夹角也就不同，后面还会看到方差。换成两种彩色的墙，仅凭相同亮度更不能恢复一样的 RGB。</p>
+<p>我以前还把“这一段要给路径打分”理解成得再发一条完全相同的射线。对这里这个近似，评分只是已经拿到的颜色的亮度。若非要换成新接收面的完整光照结果，新分数将依赖新的方向、材质甚至遮挡，省下的计算要重新估算。</p>
+<h2 id="s4">第一帧存下什么，第二帧怎样找它</h2>
+<p>打开上面那张流程图里分叉的位置。可以在空间循环开始之前找到一组 <code>QueueTextureExtraction</code>，取走的是 <code>TemporalReservoirTextures</code> 和降采样后的场景属性。渲染图里登记提取意味着让资源在图结束后仍可引用。这里不用把纹理读回 CPU，也没有把空间扩散两遍的最终池直接当成这个时间池。</p>
+<p>第二帧用当前像素重投影，先判断旧坐标是否仍在上帧的有效区域。源码里还会把用于实际读取的坐标夹到合法范围。两步看似重复，它们解决的问题不同。历史在屏幕外时应当拒绝它。为了把一个越界值读回来再乘零而允许读到 NaN，后面乘零也不一定能得到零。</p>
+<p>接下来对候选历史比较位置与表面属性。相机刚从柱子后面移出，脚下新出现一块地砖，旧坐标恰好是柱子的纹理位置。这一关要尽量把它挡在外面。这里改动阈值，会同时影响两件事。合法历史丢掉得过多，画面一直像第一帧。接受得过宽，移动轮廓旁又会留下昨天的光。</p>
+<h3>为什么上帧连评分也要乘一个曝光校正</h3>
+<p>设物理光照没变，本帧使用的预曝光倍率恰好变成两倍。上一帧按自己的单位记了 RGB = (3,3,3)、h = 3，本帧同样的墙应是 (6,6,6)、h = 6。若只乘颜色，没乘评分，两张票仍按 3 比 6 去竞争。亮度单位本身竟然可以改变赢家。</p>
+<p>读 <code>PrevSceneColorPreExposureCorrection</code> 的两个使用位置就能看出，历史的颜色和评分都换到了本帧的尺度。初始权重 h/q 同比例变大，归一化分母里的 h 也变大，所以先前存下的 W 不需要跟着同倍缩放。参与合并时重新用新的 h 乘回来。</p>
+<p>历史 M 在这个时间合并位置被限到 20。想象历史有 100 次尝试，评分与 W 都跟本帧新记录一样。若保留全部，旧记录的票数约占 99%。限到 20 后它依旧约占 95%。看到一个样本连胜几帧，不能立刻认定随机数没变。</p>
+<h2 id="s5">复用时有没有重算整条光路</h2>
 <p><code>TemporalResamplingCS</code> 尝试接入历史。<code>SpatialResamplingCS</code> 会检查邻居的深度和法线，并用 <code>CalculateJacobian</code> 处理连接的几何变化。两段实现并不完全对称，我读到的时间合并处把 Jacobian 取成了 1。</p>
 <p>空间合并有个很实用的小优化。先用同一个随机数预判邻居能不能替换当前样本。启用了相应遮挡测试、换元有效、邻居又确实可能胜出时，才值得多做一次屏幕空间遮挡检查。这个短距离检查有自己的覆盖范围，无法保证整条连接在屏幕外也畅通。</p>
 <p>走到 <code>UpsampleAndIntegrateCS</code>，可以看到样本携带的 RGB 与 W 一起使用，漫反射还要考虑接收面的法线和方向。<code>TemporalAccumulationCS</code> 处理的已经是光照信号。名字里同样有 Temporal，和前面的历史样本合并隔着一次求值。</p>
-<h2 id="s4">换到 NVIDIA 的实现</h2>
+<h2 id="s6">在 Merge 里放一个断点</h2>
+<p><code>FReservoir::Update</code> 处理一张票。先增加 wSum 和 M，用新增权重除更新后的权重和，与噪声比较。<code>Merge</code> 看起来只是再调用了一遍 Update。但它先保存旧次数，调用以后又把次数改成旧次数加来源的 M。否则从二十次尝试压出来的一张票在分母里只算一次，画面会越合越亮。</p>
+<p>我用一组简单数把这段放大。当前 S = 6，M = 2，赢家 h = 2。邻居传来 W = 0.5、M = 8、评分 3。由两块表面到墙的几何关系算得 J = 0.5。邻居实际送进 Update 的票是 3 × 0.5 × 0.5 × 8 = 6。总分 12，M 最终为 10。若随机数是 0.4，邻居留下。这里存回的赢家仍带评分 3，新的 W = 12/(10×3) = 0.4。若随机数为 0.7，赢家不变，新的 W 也要改成 12/(10×2) = 0.6。</p>
+<div class="demo" data-lab="merge"></div>
+<p><strong>样本没有替换，不等于合并没有发生。</strong> 判断是否还要做某个昂贵测试，和判断能否跳过整次统计更新，不能用同一个条件草草带过。</p>
+<p>这里还可以给自己出一道找错题。假设最后写回的是邻居，W 却读到 1.3333。把等式反着解，M=12/(1.3333×3)，差不多正好是 3。回头去查两份来源各有几张票，当前是 2，邻居是 8。程序恐怕把邻居当作一张新票，做了 2+1。若结果是 0.2，先把总分翻出来。M 和赢家评分不变的情况下，总分得只有 6 才会得到这个数。上一次累计的 6 去了哪里？这比同时盯着四五张调试纹理容易排查。</p>
+<p>我会接着看方向、颜色和评分是不是一起从胜者那里带回来的。举例时两块墙都写成灰度，有个危险的巧合。评分恰好等于亮度，乘上 W 后，2×0.6 和 3×0.4 都是 1.2。此时只看最后的灰度，根本分不清随机数是 0.4 还是 0.7。把两块墙染成不同颜色，或者把两条方向的接收余弦分开，选中谁才会在画面上显出差异。</p>
+<h3>J 具体在哪一端算</h3>
+<p><code>CalculateJacobian</code> 先用邻居的接收点、方向和命中距离恢复出墙面位置 Q。再从 Q 看向两个接收点，算两段距离和各自余弦。把旧点记成 A，新点记成 B，普通命中时的式子和前一篇相同。</p>
+<div class="equation"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><mi>J</mi><mo>=</mo><mfrac><mrow><mi>max</mi><mo>⁡</mo><mo stretchy="false">(</mo><msub><mi>n</mi><mi>Q</mi></msub><mo>⋅</mo><msub><mi>ω</mi><mrow><mi>Q</mi><mi>B</mi></mrow></msub><mo separator="true">,</mo><mn>0</mn><mo stretchy="false">)</mo><mtext> </mtext><msubsup><mi>d</mi><mi>A</mi><mn>2</mn></msubsup></mrow><mrow><mi>max</mi><mo>⁡</mo><mo stretchy="false">(</mo><msub><mi>n</mi><mi>Q</mi></msub><mo>⋅</mo><msub><mi>ω</mi><mrow><mi>Q</mi><mi>A</mi></mrow></msub><mo separator="true">,</mo><mn>0</mn><mo stretchy="false">)</mo><mtext> </mtext><msubsup><mi>d</mi><mi>B</mi><mn>2</mn></msubsup></mrow></mfrac></mrow><annotation encoding="application/x-tex">J=\frac{\max(n_Q\cdot\omega_{QB},0)\,d_A^2}
+        {\max(n_Q\cdot\omega_{QA},0)\,d_B^2}</annotation></semantics></math></span></div>
+<p>这里实际做了饱和处理。代码还有几条非常工程化的分支。非有限值清掉，命中法线被视作空值时按未命中的约定处理，极端比值在这个版本里被丢弃，范围是 0.1 到 10。时间合并处则明确把 J 取成 1。能从公式推出来的换元和作者为压住孤立亮点所做的取舍，读的时候要分开记。</p>
+<p>另一个容易想当然的地方是方向。<code>CalculateJacobian</code> 用新方向算了几何关系。但回头看 <code>Merge</code> 传进去的结构体，留下的仍是传入的样本记录。不能因为中途算过 Q，就认为所有字段都已经按新接收点重追了一次。最后积分到底用的什么方向，可以去找和 Material.WorldNormal 点乘的那一项。</p>
+<h3>为什么能在真正换掉样本以前先问一次</h3>
+<p>设当前总权重是 9，新票为 1，替换概率为 0.1。提前取一个随机数 0.83。即使这个候选完全可见，它也不会替换当前赢家。换成 0.04，情况就不同了，若它会留在池子里，穿墙与否变得很重要。</p>
+<p>我读的空间分支把 <code>SwapNoise</code> 同时交给 <code>WillChangeSampleOnMerge</code> 和真正的合并。若两次各抽一个随机数，第一遍说不会换，于是没查墙，第二遍却真换了，优化的前提就没了。它还得同时满足屏幕遮挡检查距离开启、换元为正等条件。没做这个测试的候选仍可能进入统计。把这种做法理解成对每一张票都准确查了整条路径的可见性，会高估它能处理的遮挡。</p>
+<h2 id="s7">最后一个池子怎样回到四个像素</h2>
+<p>在半分辨率下，池子里的一条射线只从某个代表点出发。同一个 2×2 小块，一边可能是桌子的边缘，一边却是地面。<code>UpsampleAndIntegrateCS</code> 得再看正在着色的那个像素。拿螺旋取样分支举例，候选点用自己的深度还原位置，测量到当前局部平面的距离，再除以当前深度。设比值为 d，这一段算出的深度权重为</p>
+<div class="equation"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><mi>b</mi><mo>=</mo><msup><mn>2</mn><mrow><mo>−</mo><mn>100000</mn><mtext> </mtext><msup><mi>d</mi><mn>2</mn></msup></mrow></msup><mi mathvariant="normal">.</mi></mrow><annotation encoding="application/x-tex">b=2^{-100000\,d^2}.</annotation></semantics></math></span></div>
+<p>d = 0 时权重为 1。d = 0.001 时约为 0.933。到了 0.01，只剩 1/1024。把这里的 b 与池里的 W 差一个数量级地调错，症状并不相同。前者容易串到邻近表面，后者会改变被估计的光能。</p>
+<p>单看漫反射，略去无效样本、方差统计和其他通道，可以把这段理解为</p>
+<div class="equation"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><mi>D</mi><mo stretchy="false">(</mo><mi>P</mi><mo stretchy="false">)</mo><mo>≃</mo><mfrac><mn>1</mn><mi>π</mi></mfrac><mfrac><mrow><munder><mo>∑</mo><mi>j</mi></munder><msub><mi>b</mi><mi>j</mi></msub><mtext> </mtext><msub><mi>L</mi><mi>j</mi></msub><msub><mi>W</mi><mi>j</mi></msub><mi>max</mi><mo>⁡</mo><mo stretchy="false">(</mo><msub><mi>n</mi><mi>P</mi></msub><mo>⋅</mo><msub><mi>ω</mi><mi>j</mi></msub><mo separator="true">,</mo><mn>0</mn><mo stretchy="false">)</mo></mrow><mrow><munder><mo>∑</mo><mi>j</mi></munder><msub><mi>b</mi><mi>j</mi></msub></mrow></mfrac><mi mathvariant="normal">.</mi></mrow><annotation encoding="application/x-tex">D(P)\simeq\frac{1}{\pi}
+\frac{\sum_j b_j\,L_j W_j\max(n_P\cdot\omega_j,0)}
+{\sum_j b_j}.</annotation></semantics></math></span></div>
+<p>若只有上面那条灰度为 3 的初始记录，W 为 2π，余弦为 0.5，结果恰好回到 3。若余弦为 1，就变成了 6。这不矛盾，半球均匀采样的余弦平均才是 0.5。单个方向还不能代表积分的精确值。最后写出前可查到 <code>Diffuse_Lambert(1.0f)</code>，要继续追踪地砖本身的颜色，应接着看间接光合成处，不能在这里又预先乘一次 BaseColor。</p>
+<p>粗糙高光还要构半程向量，评价分布项、可见性近似和高亮压缩。在这一段看到的 <code>Vis_Implicit</code> 属于微表面模型。把它当成前面那条穿墙检测，会把两种完全不同的遮挡概念混在一起。</p>
+<h3>两种历史可以单独关</h3>
+<p>时间重采样处理的是方向、光照和权重。积分后的时间累积保存的是已解析的光照和统计量。后面还有可选的双边滤波。为了把几种误差拆开，我会在能启用这个原型的桌面工程里先记下原值，再分别做下面几组对照。每组从相同的相机和历史状态开始。</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>保持不变的项</th>
+<th>单独改变的项</th>
+<th>重点看哪里</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>初始采样和空间合并</td>
+<td><code>r.Lumen.ReSTIRGather.TemporalResampling</code></td>
+<td>第二帧开始 M 和记录的寿命</td>
+</tr>
+<tr>
+<td>两次池合并</td>
+<td><code>r.Lumen.ReSTIRGather.Temporal</code></td>
+<td>积分后的光照拖尾</td>
+</tr>
+<tr>
+<td>历史设置</td>
+<td><code>r.Lumen.ReSTIRGather.SpatialResampling.NumPasses</code></td>
+<td>亮点是否沿相近表面扩开</td>
+</tr>
+<tr>
+<td>上游全部输入</td>
+<td><code>r.Lumen.ReSTIRGather.BilateralFilter</code></td>
+<td>最终颗粒与轮廓附近的混色</td>
+</tr>
+</tbody></table></div>
+<p><code>TemporalResampling.ValidateEveryNFrames</code> 还可以让已经存在的旧样本定期接受检查。这个开关在我看的版本里默认是 0。直接关闭最后一道滤波，很容易看见噪点，单凭噪点增多却不能判断是哪种历史在工作。</p>
+<h2 id="s8">换到 NVIDIA 的实现</h2>
 <p>在 <code>SampledIndirectLighting.cpp</code> 里找生成初始候选、时间合并、空间合并和最终求值的调度。看 GI 的评分，我会跳到 <code>GetGISampleTargetPdfForSurface</code>。它从当前接收面重新看向二次点，评价相应的材质响应，与传来的辐亮度组合。对普通反射材质，可以直观理解为给“这束光落在这块材质上以后有多重要”打分。</p>
 <p>这就能解释为什么前一份实现直接拿辐亮度算亮度，而这里还要读 GBuffer。两边挑样本时使用的近似不同。把一边的评分直接拷到另一边，必须连同样本存的量和最后在哪儿乘材质一起检查，否则很容易把接收面的颜色乘两遍。</p>
 <p>切到 PT 后，还能在空间复用里找到<a href="../hybrid-shift/">前一篇的混合偏移</a>。而独立的 <code>RealTimePathTracer.usf</code> 是另一种模式。抓帧里找不到 PT 的重采样 Pass 时，先核对当前选的是哪一个。</p>
-<h2 id="s5">我会用哪几个值查错</h2>
+<h3>把两边的实现摆在同一行读</h3>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>想回答的问题</th>
+<th>Lumen 实验性 Gather</th>
+<th>这里读到的 NvRTX 路径</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>一个样本长什么样</td>
+<td>方向、命中距离、命中法线、返回辐亮度</td>
+<td>GI 记录二次点，PT 还得描述怎样找到要复用的路径</td>
+</tr>
+<tr>
+<td>谁决定评分</td>
+<td>初始光照的亮度，合并时使用存下来的评分</td>
+<td>看当前表面与候选连接，适用时把 BSDF 评价纳入目标</td>
+</tr>
+<tr>
+<td>空间偏移</td>
+<td>通过邻居记录恢复位置并估计几何变化</td>
+<td>普通 GI 与混合重放、重连两套处理分支</td>
+</tr>
+<tr>
+<td>归一化</td>
+<td>看 M、当前选中评分和权重和</td>
+<td>要再看对应的 MIS 分支、来源计数与反向评分</td>
+</tr>
+</tbody></table></div>
+<p>在 <code>ApplySpatialResamplingGI.usf</code> 里，若选中使用多来源校正的分支，可以从 <code>SelectedIndex</code> 追到后面重新访问邻居的那一段。这里要算的是“现在这条胜出的路径，从那些来源也有机会生成吗”。记下来源自己的评分、变换后的评分与次数，再读 <code>PiSum</code> 和 Finalize，才知道为什么这个分母比原型里的 M 复杂。另一条成对比较的路径又有不同的计数。只从最后一行除法反推整套方法，很容易漏掉前面已经乘进去的权重。</p>
+<p>这也是我没有把 Lumen 的 Gather 直接叫作 ReSTIR PT 的原因。它在屏幕空间运用蓄水池来估计间接光，PT 则还要解决一条有多次散射的路径怎样从别的像素搬过来。能在同一个 Final Gather 入口附近找到调用，并不说明两边储存和重用的是同一种样本。</p>
+<h2 id="s9">我会用哪几个值查错</h2>
 <p>固定一个像素，记下初始 q 和 h，确认第一轮 W 是否符合预期。让它只借一个邻居，检查来源 M、新评分和 Jacobian。再把选中的 RGB、W 与积分结果放在一起看。</p>
 <p>如果初始值已经不对，就留在采样阶段找单位和密度。如果只在借邻居后漏光，查新连接与可见性。如果池里的值一直很稳定，积分后才随粗糙度变亮，再看材质在哪儿参与了计算。这比在几个都叫 PDF 的变量之间来回跳容易得多。</p>
-<h2 id="s6">延伸阅读</h2>
+<h2 id="s10">延伸阅读</h2>
 <ul>
 <li><a href="https://github.com/NVIDIA-RTX/RTXDI">NVIDIA · RTXDI 各种采样路径的示例</a></li>
 <li><a href="https://dev.epicgames.com/documentation/en-us/unreal-engine/lumen-technical-details-in-unreal-engine?application_version=5.7">Epic · Lumen 技术细节</a></li>

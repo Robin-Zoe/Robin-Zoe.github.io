@@ -11,8 +11,8 @@
   <link rel="canonical" href="https://robin-zoe.github.io/notes/first-ray/">
   <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2040%2040%22%20fill%3D%22none%22%3E%0A%20%20%3Cg%20stroke%3D%22%23bb522e%22%20stroke-linejoin%3D%22round%22%20stroke-linecap%3D%22round%22%20stroke-width%3D%222.2%22%3E%0A%20%20%20%20%3Cpath%20d%3D%22m20%202%2017%2010-17%2010L3%2012Z%22%20fill%3D%22%23bb522e%22%20fill-opacity%3D%22.09%22%2F%3E%0A%20%20%20%20%3Cpath%20d%3D%22m3%2020%2017%2010%2017-10M3%2028l17%2010%2017-10%22%2F%3E%0A%20%20%20%20%3Cpath%20d%3D%22M20%202v20m-8.5-5%2017-10%22%2F%3E%0A%20%20%3C%2Fg%3E%0A%3C%2Fsvg%3E%0A">
   <script>try{if(localStorage.getItem('zoe-skin')==='dark')document.documentElement.dataset.skin='dark'}catch{}</script>
-  <link rel="stylesheet" href="../reader.css">
-  <script src="../reader.js" defer></script>
+  <link rel="stylesheet" href="../reader.css?v=2">
+  <script src="../reader.js?v=2" defer></script>
 </head>
 <body>
   <header><a class="brand" href="../../" aria-label="Zoe 主页"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" fill="none">
@@ -26,7 +26,7 @@ Zoe</a>
     <a href="../../#articles">学习笔记</a><button id="skin" type="button">深色模式</button></header>
   <main>
     <div class="hero">
-      <div><div class="byline">Zoe <span>/</span> <time datetime="2025-07-12">2025.07.12</time></div>
+      <div><div class="byline">Zoe <span>/</span> <time datetime="2025-07-12">2025.07.12</time><a class="volume-link" href="../series-ray-tracing/#first-ray">连读本系列 ↗</a></div>
         <h1><span>UE5 Ray Tracing 学习笔记（一）</span>从地板上的一个像素发射射线</h1></div>
       <svg viewBox="0 0 300 200" aria-hidden="true" stroke="currentColor" stroke-width="1.2" fill="none" stroke-linejoin="round">
     <pattern id="dots-0" width="12" height="12" patternUnits="userSpaceOnUse"><circle cx="6" cy="6" r=".7" stroke="none" fill="currentColor" opacity=".22"/></pattern>
@@ -41,9 +41,22 @@ Zoe</a>
    <circle cx="34" cy="46" r="3.4" fill="var(--accent)" stroke="none"/><circle cx="108" cy="93" r="3.4" fill="var(--accent)" stroke="none"/><circle cx="166" cy="88" r="3.4" fill="var(--accent)" stroke="none"/></svg>
     </div>
     <div class="layout">
-      <aside><nav aria-label="本文目录"><span>本文目录</span><a href="#s1">把这个像素放回房间里</a><a href="#s2">拿纸算一次 reflect</a><a href="#s3">发出去以后，先把颜色放一放</a><a href="#s4">延伸阅读</a></nav></aside>
+      <aside>
+        <button id="tocSwitch" type="button" aria-expanded="false" aria-controls="toc">本文目录<span aria-hidden="true">＋</span></button>
+        <nav id="toc" aria-label="本文目录"><span>本文目录</span><a href="#s1">把这个像素放回房间里</a><a href="#s2">从调度编号到深度图，中间差了半个像素</a><a href="#s3">DeviceZ 到底是几米</a><a href="#s4">为什么推完矩阵还要除一次 w</a><a href="#s5">拿纸算一次 reflect</a><a href="#s6">给窗户算一次真正的交点</a><a href="#s7">写一个能用颜色回答问题的 RayGen</a><a href="#s8">发出去以后，先把颜色放一放</a><a href="#s9">这些函数到底由谁调用</a><a href="#s10">在 UE 的一帧里找这张图</a><a href="#s11">延伸阅读</a></nav>
+      </aside>
       <article><p>我想在地板上画一扇窗户的倒影。相机朝下，窗户已经出了画面，屏幕上连窗框都找不到。手里有一张深度图，还有一张法线图，第一条射线该从哪里出发？</p>
 <p>刚开始看 DXR 的例子，很容易顺手就把相机位置填给 <code>Origin</code>。例子里要画整张图，从相机出发当然对。可地板已经被光栅化画过一次了。我想知道的是，<strong>视线在地板上反弹以后，最先会碰到什么？</strong></p>
+<p>我给这次练习定了个很小的目标。先让窗户在地板上显出一个绿色方块，玻璃、光源、粗糙度全不管。方块位置对了，再看它该是什么颜色。这样做的好处是第一张图错了也知道该查哪一半。</p>
+<p>把房间俯视图换成侧视图，画两条线。前一条从眼睛到地板，已经在画深度时算过一次。后一条从地板到窗户，才是这次想补的工作。后面看到“第一条射线”和“第一次反弹”这两种说法，我都回到这张图上标起点。</p>
+<pre><code class="language-text"> 高度
+   3 |                         W 窗户
+   2 | C 眼睛                 /
+   1 |      \              /
+   0 |-----------P------------------ 地板
+     + 0         2             5    水平
+</code></pre>
+<p>这里先按平面镜算，光滑地板的几何法线和着色法线也暂时取成一样。先把反射路径算确定，后面每加一项就有一组结果能拿回来对照。</p>
 <h2 id="s1">把这个像素放回房间里</h2>
 <p>设相机在 C，地板上的点是 P。深度缓冲告诉我沿着这个像素看出去，最前面的表面落在哪里。用像素中心的屏幕坐标、设备深度和对应的逆变换，就能还原 P。</p>
 <p>这里最容易出错的地方是“对应”两个字。举个例子，如果深度是用有抖动的投影画出来的，反投影却用了去掉抖动的逆矩阵，前后两次运算就对不上了。相机不动，反推出的位置也可能随采样相位变化。</p>
@@ -53,12 +66,90 @@ float4 p = mul(float4(ndc, deviceZ, 1), clipToWorld);
 float3 P = p.xyz / p.w;
 </code></pre>
 <p>UE 里还经常会读到 <code>TranslatedWorld</code>。如果 P 已经是平移过的世界坐标，C 也要放到同一套坐标里。实际用哪套空间发射射线，还得看建立当前光追场景时实例用了什么平移量。</p>
-<h2 id="s2">拿纸算一次 reflect</h2>
+<h2 id="s2">从调度编号到深度图，中间差了半个像素</h2>
+<p>为了看得清，我用 8 × 4 的小画面。左上是第 (0,0) 个像素。假设现在轮到了编号 (5,1) 的 RayGen 调用，一次调用负责一个全分辨率像素。它负责的区域是横坐标 [5,6)、纵坐标 [1,2)，按中心来算，代表点在 (5.5,1.5)。</p>
+<div class="equation"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><mi>u</mi><mi>v</mi><mo>=</mo><mrow><mo fence="true">(</mo><mfrac><mn>5.5</mn><mn>8</mn></mfrac><mo separator="true">,</mo><mfrac><mn>1.5</mn><mn>4</mn></mfrac><mo fence="true">)</mo></mrow><mo>=</mo><mo stretchy="false">(</mo><mn>0.6875</mn><mo separator="true">,</mo><mn>0.375</mn><mo stretchy="false">)</mo></mrow><annotation encoding="application/x-tex">uv=\left(\frac{5.5}{8},\frac{1.5}{4}\right)=(0.6875,0.375)</annotation></semantics></math></span></div>
+<p>转到上面代码采用的 NDC 约定，就是 (0.375,0.25)。如果我直接把 5 和 1 除以宽高，得到 (0.25,0.5)。去掉的那个 0.5 在小图上看得很明显。换成大图它仍然是半个像素，足够让一根窗棂在倒影里错到旁边去。</p>
+<p>有时深度图比这次视口大。假设图有 16 × 8，视口左上角在 (4,2)。给 Texture.Load 的整数地址是 (9,3)，给整张图的采样坐标是 (9.5/16,3.5/8)。反投影时的 NDC 还是用视口内的位置去算。看到代码里同时传 BufferSize、ViewSize 和 ViewRectMin，我才意识到直接拿 DispatchRaysDimensions 当整张纹理大小，碰到分屏或者留有边界的视图就不好使了。</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>量</th>
+<th>这次取值</th>
+<th>拿去做什么</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>DispatchRaysIndex.xy</td>
+<td>5,1</td>
+<td>这次负责哪里</td>
+</tr>
+<tr>
+<td>像素在深度图中的地址</td>
+<td>9,3</td>
+<td>整数读深度</td>
+</tr>
+<tr>
+<td>视口 UV</td>
+<td>0.6875,0.375</td>
+<td>还原投影方向</td>
+</tr>
+<tr>
+<td>缓冲区 UV</td>
+<td>0.59375,0.4375</td>
+<td>用采样器读整图</td>
+</tr>
+</tbody></table></div>
+<h2 id="s3">DeviceZ 到底是几米</h2>
+<p>如果现在读出 0.025，我能不能把相机前方的单位向量直接乘以 0.025？把投影缩到最简单的情形就知道了。下面单独用相机空间举例，规定前方为正 Z，无偏心、垂直视角 90°、宽高比 2，近面 n 取 0.1 米。用远面在无穷远的反向 Z 透视投影。</p>
+<div class="equation"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><msub><mi>x</mi><mrow><mi mathvariant="normal">n</mi><mi mathvariant="normal">d</mi><mi mathvariant="normal">c</mi></mrow></msub><mo>=</mo><mfrac><mi>X</mi><mrow><mn>2</mn><mi>Z</mi></mrow></mfrac><mo separator="true">,</mo><mspace width="2em"/><msub><mi>y</mi><mrow><mi mathvariant="normal">n</mi><mi mathvariant="normal">d</mi><mi mathvariant="normal">c</mi></mrow></msub><mo>=</mo><mfrac><mi>Y</mi><mi>Z</mi></mfrac><mo separator="true">,</mo><mspace width="2em"/><msub><mi>z</mi><mrow><mi mathvariant="normal">d</mi><mi mathvariant="normal">e</mi><mi mathvariant="normal">v</mi></mrow></msub><mo>=</mo><mfrac><mi>n</mi><mi>Z</mi></mfrac><mi mathvariant="normal">.</mi></mrow><annotation encoding="application/x-tex">x_{\rm ndc}=\frac{X}{2Z},\qquad y_{\rm ndc}=\frac{Y}{Z},\qquad z_{\rm dev}=\frac{n}{Z}.</annotation></semantics></math></span></div>
+<p>代回去，Z 是 4 米，X 是 3 米，Y 是 1 米。从眼睛到这个点实际走了 √26 米，大约 5.10 米。深度缓冲里的 0.025、沿相机前方的 4、沿视线的 5.10，三个数全不一样。把最后一个拿去乘未经归一化的方向 (0.75,0.25,1)，又会走得太远。</p>
+<p>我习惯顺手做一次逆向检查。把 (3,1,4) 投回去，得到 (0.375,0.25)，再换回像素中心确实是 (5.5,1.5)。如果连这个回环都对不上，先看矩阵左右乘、Y 翻转、视口偏移和深度约定。场景里的相交结构此时还没参与。</p>
+<p>这个例子的反向 Z 下，远处背景清成了 0，直接求 n/0 会得到无穷大。实际 Shader 对无效深度要先处理。有限远面、正交投影也不能沿用这个简单分式。平时在引擎里我会用本帧相应的逆矩阵和深度转换函数，上面的式子只用来验证量纲。</p>
+<h2 id="s4">为什么推完矩阵还要除一次 w</h2>
+<p>透视投影丢给光栅器的是齐次坐标 Xc、Yc、Zc、Wc。屏幕上拿回来的前三项已经除过 Wc。给这个结果补个 1，就像把整个四维向量一起除过 Wc。线性逆矩阵变换之后，缩放因子还在。</p>
+<div class="equation"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><msup><mi>M</mi><mrow><mo>−</mo><mn>1</mn></mrow></msup><mfrac><mrow><mi>M</mi><mo stretchy="false">(</mo><mi>X</mi><mo separator="true">,</mo><mi>Y</mi><mo separator="true">,</mo><mi>Z</mi><mo separator="true">,</mo><mn>1</mn><msup><mo stretchy="false">)</mo><mi>T</mi></msup></mrow><msub><mi>W</mi><mi>c</mi></msub></mfrac><mo>=</mo><mfrac><mrow><mo stretchy="false">(</mo><mi>X</mi><mo separator="true">,</mo><mi>Y</mi><mo separator="true">,</mo><mi>Z</mi><mo separator="true">,</mo><mn>1</mn><msup><mo stretchy="false">)</mo><mi>T</mi></msup></mrow><msub><mi>W</mi><mi>c</mi></msub></mfrac><mi mathvariant="normal">.</mi></mrow><annotation encoding="application/x-tex">M^{-1}\frac{M(X,Y,Z,1)^T}{W_c}
+=\frac{(X,Y,Z,1)^T}{W_c}.</annotation></semantics></math></span></div>
+<p>这是按列向量记的数学式。上面 HLSL 用行向量乘，与传入的矩阵约定配套即可。现在结果的 w 等于 1/Wc，再用 xyz 除以它，位置才真正回来。拿 4 米那个例子，除法前是 (0.75,0.25,1,0.25)，除法后才是 (3,1,4)。漏了这一步，远近不同又在同一条视线上的点很容易全挤到一起。</p>
+<p>回头看时序抖动。假设本帧的投影给 x 额外加了 δ，反推 X 时应该是 2Z(x−δ)。少减这一下，误差就是 2Zδ。相机固定不动，只要 δ 换了符号，地面上的射线起点也跟着换。还有一种情况，矩阵前后完全一致，采样光线本身却因为抖动命中了相邻的表面，这时重建出的两个点确实不同。把这两种现象区分开，才能判断该修矩阵配对，还是得处理采样稳定性。</p>
+<h2 id="s5">拿纸算一次 reflect</h2>
 <p>把房间简化到二维。相机在 (0, 2)，地板上的点在 (2, 0)，法线 N 朝上。从相机指向地板的单位向量 I 是 (1, −1) 除以 √2。</p>
 <div class="equation"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><mi>R</mi><mo>=</mo><mi>I</mi><mo>−</mo><mn>2</mn><mo stretchy="false">(</mo><mi>I</mi><mo>⋅</mo><mi>N</mi><mo stretchy="false">)</mo><mi>N</mi></mrow><annotation encoding="application/x-tex">R = I - 2 (I \cdot N)N</annotation></semantics></math></span></div>
 <p>反射后水平分量没变，竖直分量翻了个符号。沿 R 再走到 x = 5，正好经过 (5, 3)。把一扇窗户放在这个位置，就能在 P 看到它。</p>
 <p>这里我特意写了向量的起点和终点。很多光照代码把 <code>V</code> 定义成表面指向眼睛的方向。照着写 <code>reflect(V, N)</code>，光线一头就扎进了地板，应该传 <code>-V</code>。</p>
-<h2 id="s3">发出去以后，先把颜色放一放</h2>
+<h2 id="s6">给窗户算一次真正的交点</h2>
+<p>前面把纵向切面里的坐标写成 (水平,高度)。现在补回一个横向维度，取 P=(2,0,0)，R=(1,0,1)/√2，窗户在 x=5 平面。射线上的点是 X(t)=P+tR。先解 x 分量，得 t=3√2。再代入另两个分量，交点是 (5,0,3)。</p>
+<p>无限大的墙碰到了，接下来得问它有没有落到窗玻璃内。给玻璃的一个三角形取三个顶点。</p>
+<pre><code class="language-text">A = (5, -1, 2)
+B = (5,  3, 2)
+C = (5, -1, 6)
+</code></pre>
+<p>设交点沿 AB 走 u，沿 AC 走 v。B−A=(0,4,0)，C−A=(0,0,4)。从 A 到交点正好在 y、z 上各走了 1，因此 u、v 各等于 1/4，留给 A 的权重是 1/2。三项都非负，点确实在这个三角形里。</p>
+<p>一般情况下平面会斜着放，可以直接解三个未知数。</p>
+<div class="equation"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><mi>P</mi><mo>+</mo><mi>t</mi><mi>R</mi><mo>=</mo><mi>A</mi><mo>+</mo><mi>u</mi><mo stretchy="false">(</mo><mi>B</mi><mo>−</mo><mi>A</mi><mo stretchy="false">)</mo><mo>+</mo><mi>v</mi><mo stretchy="false">(</mo><mi>C</mi><mo>−</mo><mi>A</mi><mo stretchy="false">)</mo><mi mathvariant="normal">.</mi></mrow><annotation encoding="application/x-tex">P+tR=A+u(B-A)+v(C-A).</annotation></semantics></math></span></div>
+<p>把含未知数的量移到一边，就得到以 −R、B−A、C−A 为列的 3 × 3 方程。手写相交测试时，可以用叉积和点积来解，也就是常见的 Möller–Trumbore 方法。行列式接近零时要考虑平行或退化。得到解之后还要检查 u≥0、v≥0、u+v≤1 和 t 的范围。用硬件内置三角形时，这些交给遍历和相交单元。以后在命中程序里看到两个重心坐标，我就能把它们和这块玻璃对应起来。</p>
+<p>这里还有个很便宜的反证。把 <code>TMax</code> 改为 4，刚才的玻璃必定打不中，因为 3√2≈4.243。改为 5，又能打中。若结果恰好在 3 附近翻转，回去检查 R 有没有归一化。用 (1,0,1) 作方向也合法，只是这时 t 等于 3，距离仍是 4.243。</p>
+<div class="demo" data-lab="ray"></div>
+<h2 id="s7">写一个能用颜色回答问题的 RayGen</h2>
+<p>我读第一份光追例子的时候，总想把所有 Shader 都填好再跑。其实只要求一张命中图，写在纸上的主体很短。下面用 DXR 风格的伪代码，省略资源声明、根签名和管线创建。假设只追内置不透明三角形，命中表每个 Geometry 恰好一个槽。</p>
+<pre><code class="language-hlsl">uint2 pixel = DispatchRaysIndex().xy;
+float3 P = Reconstruct(pixel);
+float3 N = normalize(DecodeNormal(pixel));
+float3 I = normalize(P - Camera);
+RayDesc ray;
+ray.Origin = P;
+ray.Direction = reflect(I, N);
+ray.TMin = minDistance;
+ray.TMax = maxDistance;
+
+Probe result;
+result.t = -2;
+TraceRay(Scene, RAY_FLAG_NONE, 0xff, 0, 1, 0, ray, result);
+Output[pixel] = DebugColor(result.t);
+</code></pre>
+<p>让 Miss 写 −1，Closest Hit 写 <code>RayTCurrent()</code>。输出时 −2 画紫色、−1 画蓝色、非负画绿色。把输出纹理预先清成黑色。如果只有黑色，我会去看派发范围和输出绑定。看到紫色，就去查载荷、记录和是否走了跳过命中着色的路径。整屏蓝色表示至少走到了 Miss。能看到绿色窗框以后，才开始换灰度检查 t。</p>
+<p><code>TraceRay</code> 当中那串数字后面会分开算。这里先记住 0xff 是实例筛选掩码，末尾的 0 选择 Miss 表的一条记录。要是把命中和未命中都写成零，背景、距离很近的自相交、根本没写输出就全混在一起了。</p>
+<h2 id="s8">发出去以后，先把颜色放一放</h2>
 <p>我会先用一个很简单的输出检查结果。没打中就画背景色，打中了就把命中距离压到灰度里。这样转动相机时，能看到窗框和后墙的分界。要是这一步连窗框的轮廓都没有，改粗糙度和反射强度也解释不了它去了哪里。</p>
 <p>同一个 P 还能发出另外几种射线。</p>
 <div class="table-scroll"><table>
@@ -86,7 +177,53 @@ float3 P = p.xyz / p.w;
 </tr>
 </tbody></table></div>
 <p>所以看 UE 里的一个 RayGen，我习惯先找写输出纹理的那几行。只写一个遮挡值，和要把窗户的花纹带回来，对一次命中的要求差了很多。</p>
-<h2 id="s4">延伸阅读</h2>
+<h2 id="s9">这些函数到底由谁调用</h2>
+<p>我把早先笔记里并排的六种程序改成了下表。假如只有这块不透明三角形玻璃，其中几行根本不会执行。</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>阶段</th>
+<th>谁让它有机会运行</th>
+<th>这次练习干什么</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Ray Generation</td>
+<td>应用派发</td>
+<td>找到 P，调用 TraceRay，最后写图</td>
+</tr>
+<tr>
+<td>Intersection</td>
+<td>遍历遇到过程几何的候选包围盒</td>
+<td>内置三角形不用自己写</td>
+</tr>
+<tr>
+<td>Any Hit</td>
+<td>需要应用判定的候选交点</td>
+<td>可做镂空裁剪，普通不透明玻璃示意没用它</td>
+</tr>
+<tr>
+<td>Closest Hit</td>
+<td>搜索结束且有接受的命中，未跳过该阶段</td>
+<td>记录 t</td>
+</tr>
+<tr>
+<td>Miss</td>
+<td>搜索结束且无接受的命中</td>
+<td>写背景标识</td>
+</tr>
+<tr>
+<td>Callable</td>
+<td>某段程序显式调用</td>
+<td>这个练习用不到</td>
+</tr>
+</tbody></table></div>
+<p>RayGen 调用 TraceRay，拿回载荷后仍然能继续执行。可以先追一个反射，再从命中位置向灯发一条阴影射线。若把第二次调用放到 Closest Hit 内部，就会涉及嵌套追踪深度。若第一次先返回，把交点给 RayGen，再从那里循环发射，程序的嵌套关系不同，物理上的弹射次数却可以相同。</p>
+<h2 id="s10">在 UE 的一帧里找这张图</h2>
+<p>读 UE 时我先从一个已有路径借结构。到 <code>RayTracingShadows.cpp</code> 找 <code>RayTraceDispatch</code>，往上看 <code>GraphBuilder.AddPass</code> 怎样准备参数，再往下看它写的资源交给谁。这里借的是程序的接线方式，阴影射线本身当然不会替我画窗户。</p>
+<p>第一遍只找输入输出。主深度和法线是谁产生的，当前 Pass 读的是哪个视图，加速结构引用了哪一层，输出 UAV 的尺寸与调度范围能不能对齐。第二遍再看管线，RayGen 是哪个排列，绑定的表里有哪些命中和 Miss 程序。第三遍才沿着射线进 Shader。渲染图中注册 Pass 的时间和 GPU 真正执行它的时间隔了一层调度，CPU 走到 AddPass 也不能证明那张图已经画过了。</p>
+<p>用这条线回看最初的绿方块，还剩一个大前提没回答。屏幕上确实有窗户的模型，可这次射线使用的场景里有没有它？下一篇把窗户先换成十二把椅子，看看模型是怎样出现在光追场景里的。</p>
+<h2 id="s11">延伸阅读</h2>
 <ul>
 <li><a href="https://www.cnblogs.com/timlly/p/16687324.html">0向往0《剖析虚幻渲染体系（17）实时光线追踪》</a></li>
 <li><a href="https://microsoft.github.io/DirectX-Specs/d3d/Raytracing.html">Microsoft · DXR 的射线与着色阶段</a></li>

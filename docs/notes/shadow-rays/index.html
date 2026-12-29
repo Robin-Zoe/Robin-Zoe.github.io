@@ -11,8 +11,8 @@
   <link rel="canonical" href="https://robin-zoe.github.io/notes/shadow-rays/">
   <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2040%2040%22%20fill%3D%22none%22%3E%0A%20%20%3Cg%20stroke%3D%22%23bb522e%22%20stroke-linejoin%3D%22round%22%20stroke-linecap%3D%22round%22%20stroke-width%3D%222.2%22%3E%0A%20%20%20%20%3Cpath%20d%3D%22m20%202%2017%2010-17%2010L3%2012Z%22%20fill%3D%22%23bb522e%22%20fill-opacity%3D%22.09%22%2F%3E%0A%20%20%20%20%3Cpath%20d%3D%22m3%2020%2017%2010%2017-10M3%2028l17%2010%2017-10%22%2F%3E%0A%20%20%20%20%3Cpath%20d%3D%22M20%202v20m-8.5-5%2017-10%22%2F%3E%0A%20%20%3C%2Fg%3E%0A%3C%2Fsvg%3E%0A">
   <script>try{if(localStorage.getItem('zoe-skin')==='dark')document.documentElement.dataset.skin='dark'}catch{}</script>
-  <link rel="stylesheet" href="../reader.css">
-  <script src="../reader.js" defer></script>
+  <link rel="stylesheet" href="../reader.css?v=2">
+  <script src="../reader.js?v=2" defer></script>
 </head>
 <body>
   <header><a class="brand" href="../../" aria-label="Zoe 主页"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" fill="none">
@@ -26,7 +26,7 @@ Zoe</a>
     <a href="../../#articles">学习笔记</a><button id="skin" type="button">深色模式</button></header>
   <main>
     <div class="hero">
-      <div><div class="byline">Zoe <span>/</span> <time datetime="2025-10-18">2025.10.18</time></div>
+      <div><div class="byline">Zoe <span>/</span> <time datetime="2025-10-18">2025.10.18</time><a class="volume-link" href="../series-ray-tracing/#shadow-rays">连读本系列 ↗</a></div>
         <h1><span>UE5 Ray Tracing 学习笔记（四）</span>阴影射线为什么可以提前停</h1></div>
       <svg viewBox="0 0 300 200" aria-hidden="true" stroke="currentColor" stroke-width="1.2" fill="none" stroke-linejoin="round">
     <pattern id="dots-0" width="12" height="12" patternUnits="userSpaceOnUse"><circle cx="6" cy="6" r=".7" stroke="none" fill="currentColor" opacity=".22"/></pattern>
@@ -41,13 +41,35 @@ Zoe</a>
    <circle cx="34" cy="46" r="3.4" fill="var(--accent)" stroke="none"/><circle cx="108" cy="93" r="3.4" fill="var(--accent)" stroke="none"/><circle cx="166" cy="88" r="3.4" fill="var(--accent)" stroke="none"/></svg>
     </div>
     <div class="layout">
-      <aside><nav aria-label="本文目录"><span>本文目录</span><a href="#s1">有一堵墙就够了</a><a href="#s2">第一个被接受的交点</a><a href="#s3">光源有面积以后</a><a href="#s4">延伸阅读</a></nav></aside>
+      <aside>
+        <button id="tocSwitch" type="button" aria-expanded="false" aria-controls="toc">本文目录<span aria-hidden="true">＋</span></button>
+        <nav id="toc" aria-label="本文目录"><span>本文目录</span><a href="#s1">有一堵墙就够了</a><a href="#s2">把布尔结果写成乘法</a><a href="#s3">包围盒为什么能让后面的墙先来</a><a href="#s4">第一个被接受的交点</a><a href="#s5">三个看起来都在省时间的开关</a><a href="#s6">调 TMin 和沿法线推起点差了多少</a><a href="#s7">练习，保留树影，去掉卡通角色脸上的一部分自阴影</a><a href="#s8">光源有面积以后</a><a href="#s9">可见率是 1/4，光照也一定是 1/4 吗</a><a href="#s10">去 UE 里把两种距离输出找出来</a><a href="#s11">顺手把 RTAO 放在旁边比一次</a><a href="#s12">延伸阅读</a></nav>
+      </aside>
       <article><p>“沿射线遇到的第一个东西”这句话有点麻烦。它可能指离起点最近的东西，也可能指遍历程序最先交给我的候选。看阴影代码时，我曾把这两件事当成了一件事。</p>
+<p>我最早画的示意图里，射线像一个慢慢往前跑的小球。先碰到树叶，再碰到墙，再到灯。按这个想法写阴影和透明度累积，纸上完全讲得通。可把上篇的加速结构加进去，问题就出来了。小球跑过的顺序是我自己想象的，硬件真正查的是一组有重叠的包围盒。</p>
+<p>这次给同一条线布置三道题。灯光能不能到桌上？离桌子最近的遮挡物有多远？如果每层都透过一部分光，总共能透过多少？先把这三个输出写清楚，再来看三个常见的射线标记。</p>
 <h2 id="s1">有一堵墙就够了</h2>
 <p>桌面是起点，灯在 5 米外。离桌面 1 米有片叶子，3 米有堵墙。假设求的是直达灯光的二值可见性，墙完全不透光。</p>
 <p>如果先找到墙，这条线段已经被挡住了。再去确认前面那片叶子究竟是叶脉还是孔洞，对结果没有帮助。反射射线可不能这样偷懒，近处那片叶子也许正好盖住了远处的墙。</p>
 <p>硬件遍历包围体层次结构时，候选三角形的报告顺序没有从近到远的保证。一次抓帧里先看到了叶子，也不能据此写一个依赖这个顺序的算法。</p>
-<h2 id="s2">第一个被接受的交点</h2>
+<h2 id="s2">把布尔结果写成乘法</h2>
+<p>先假设只存在硬裁剪。一条阴影射线在允许范围内有若干处几何交点，给每处交点记一个量 aᵢ。材质确实覆盖这个位置时为 1，孔洞为 0。桌子到灯之间的可见性可以写成</p>
+<div class="equation"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><mi>V</mi><mo>=</mo><munder><mo>∏</mo><mi>i</mi></munder><mo stretchy="false">(</mo><mn>1</mn><mo>−</mo><msub><mi>a</mi><mi>i</mi></msub><mo stretchy="false">)</mo><mi mathvariant="normal">.</mi></mrow><annotation encoding="application/x-tex">V=\prod_i(1-a_i).</annotation></semantics></math></span></div>
+<p>没有交点时空乘积为 1。任意一项为 0，整个结果就确定为 0。墙先来，得到 0。叶子先来，若恰好落在孔洞里，当前积仍是 1，还得等后面的墙。这才是“可以停”的依据。它不需要知道接受的那个交点在距离排序里排第几。</p>
+<p>把第二道题也写出来。只在真正遮挡的交点中找最小距离。</p>
+<div class="equation"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><msub><mi>t</mi><mrow><mi mathvariant="normal">n</mi><mi mathvariant="normal">e</mi><mi mathvariant="normal">a</mi><mi mathvariant="normal">r</mi></mrow></msub><mo>=</mo><munder><mrow><mi>min</mi><mo>⁡</mo></mrow><mrow><mi>i</mi><mo>:</mo><msub><mi>a</mi><mi>i</mi></msub><mo>=</mo><mn>1</mn></mrow></munder><msub><mi>t</mi><mi>i</mi></msub></mrow><annotation encoding="application/x-tex">t_{\rm near}=\min_{i:a_i=1} t_i</annotation></semantics></math></span></div>
+<p>假设这次叶片实心。第一次接受的是墙，当前上界是 3 米。如果继续搜索，叶片会把它改到 1 米。把 3 米交给只关心 V 的程序，照样能画对黑影。若交给一个按遮挡距离估算滤波半径的程序，影子边缘就可能跟着错。两条路径都能画出黑色并不能证明它们返回了相同的信息。</p>
+<p>第三道题，把叶片换成两张薄膜，透射率为 0.5、0.8，撤掉墙。简单独立衰减模型中透过率为 0.4。看到 0.5 就停，少算了另一层。若还要表示有色玻璃的发射、反射或按前后次序合成，问题会更复杂。Any Hit 的候选顺序不能给出深度排序，同一个几何候选还可能涉及重复调用的约束。做这种累积需要另外设计数据和遍历策略。</p>
+<h2 id="s3">包围盒为什么能让后面的墙先来</h2>
+<p>把墙所在的网格再加一截伸到桌子旁边的踢脚线。墙这组的包围盒在 t=0.3 就可能被射线穿过，实际相交却要到 3 米。叶片的盒子入口在 0.9 米，实际相交在 1 米。</p>
+<pre><code class="language-text">t           0     1     2     3     4     5
+墙组的盒子    [------------------]
+墙的交点                       ×
+叶片组的盒子     [---]
+叶片交点           ×
+</code></pre>
+<p>即便某个遍历实现习惯优先访问入口近的盒子，也不能由此推出三角形按距离报告。它还有可能更新当前最近距离，直接剪掉后面不再可能改进答案的部分。于是“收集所有候选排序”和“让硬件返回最近命中”在工作量和可观察到的过程上都不一样。</p>
+<h2 id="s4">第一个被接受的交点</h2>
 <p>把墙搬到灯后面。这次要是仍然有影子，我会先检查 <code>TMax</code>。方向归一化后，到点光源的距离就是一个很自然的上界，还得给端点留一点数值余量。</p>
 <p>然后看叶子。把叶片当成一整个不透明矩形，当然会留下矩形阴影。对需要做裁剪的候选，材质路径可以插值 UV，采样透明度，在孔洞处执行 <code>IgnoreHit()</code>，继续遍历。若实例或射线标记强制它按不透明处理，这段测试就可能被跳过。</p>
 <p>用伪代码把两个动作分开写，意思就很直观。</p>
@@ -56,10 +78,147 @@ Zoe</a>
 查完整段都没挡住  → 这一个灯光样本可见
 </code></pre>
 <p>DXR 里可以用 <code>RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH</code> 提前结束搜索。是否需要 Closest Hit 还取决于命中结果怎样写回。比如把载荷预置为遮挡，只在 Miss 里改成可见，就可以省掉专门写遮挡值的 Closest Hit。</p>
-<h2 id="s3">光源有面积以后</h2>
+<h2 id="s5">三个看起来都在省时间的开关</h2>
+<p>我把它们拆成三道互不等价的判断。以下讨论 DXR 管线式追踪的三角形，假定没有额外的实例覆盖和矛盾标记。</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>标记</th>
+<th>改变了哪一件事</th>
+<th>用错时容易看到什么</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>RAY_FLAG_FORCE_OPAQUE</code></td>
+<td>候选按不透明处理，跳过通常的材质裁剪判定</td>
+<td>叶子的孔洞也挡光</td>
+</tr>
+<tr>
+<td><code>RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH</code></td>
+<td>一旦有被接受的交点，就允许结束搜索</td>
+<td>拿到的遮挡距离未必最近</td>
+</tr>
+<tr>
+<td><code>RAY_FLAG_SKIP_CLOSEST_HIT_SHADER</code></td>
+<td>有命中也省掉最终的 Closest Hit 调用</td>
+<td>依赖这一阶段才写的载荷没有更新</td>
+</tr>
+</tbody></table></div>
+<p>把墙撤掉，在叶子上挖个孔。掩码包含这片叶子，几何标为需做非不透明测试。先只开提前结束，射线落到孔洞，Any Hit 选择忽略，此时还没有被接受的交点，仍能走到 Miss。把强制不透明也开上，这次就有可能直接接受矩形，灯被挡了。最后只改成跳过 Closest Hit，如果调用前没初始化结果、又指望它来写，最后读到的内容就没有意义。</p>
+<p>我会用一段很短的调用约定来记住最后这一点。</p>
+<pre><code class="language-hlsl">// 这里只需要一个二值结果
+VisibilityPayload p;
+p.visible = 0;
+TraceRay(scene, flags, lightMask, slot, stride, missSlot, ray, p);
+return p.visible;
+
+// 对应的 Miss 程序只做这件事
+// p.visible = 1;
+</code></pre>
+<p>这个约定要求实际选中的 Miss 记录正确，候选裁剪也必须仍然生效。换成 Inline RayQuery 时，循环完成后有 CommittedStatus 可以直接检查，不用再借一个 Miss 程序翻这个位。</p>
+<h2 id="s6">调 TMin 和沿法线推起点差了多少</h2>
+<p>把桌子看成 z=0 平面。深度重建误差让起点落到 z=−0.001 米。朝灯的单位向量几乎平行于桌面，z 分量只有 0.01。射线要走 0.1 米才能重新穿出桌面。TMin 设为 0.002 米，这个错误交点仍在区间内。</p>
+<div class="equation"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><msub><mi>t</mi><mrow><mi mathvariant="normal">s</mi><mi mathvariant="normal">e</mi><mi mathvariant="normal">l</mi><mi mathvariant="normal">f</mi></mrow></msub><mo>=</mo><mfrac><mi>ϵ</mi><mrow><mi>n</mi><mo>⋅</mo><mi>ω</mi></mrow></mfrac></mrow><annotation encoding="application/x-tex">t_{\rm self}=\frac{\epsilon}{n\cdot\omega}</annotation></semantics></math></span></div>
+<p>对这个小例子，沿几何法线把起点抬高 0.002 米就能回到正面。要靠沿射线跳过同样的法向高度，得多走 0.2 米。角度越掠射，区别越明显。这也是我不愿意看到一片黑纹就把 TMin 乘十的原因。抬得太高，贴地的椅腿也会被越过去，接触处反而漏光。</p>
+<p>法线选哪条也有讲究。法线贴图能把着色法线扭向侧面，真实三角形仍在原来的位置。用那条扭过的方向偏移，极端情况下会把起点推到几何另一边。检查时先画几何法线、着色法线和发射方向，确认希望起点在哪一侧，双面材质尤其如此。</p>
+<p>点光的终点也要重算。把起点从 P 推到 P′ 后，重新用灯的位置 L 减 P′ 得向量，长度是新的距离。归一化以后给 TMax 留端点余量。无限远的方向光没有这个几何终点，工程里通常由追踪范围或场景范围给一个上界。把点光也照着方向光那样一直追下去，就会重现灯后面那堵墙的错误。</p>
+<h2 id="s7">练习，保留树影，去掉卡通角色脸上的一部分自阴影</h2>
+<p>以前记自定义 Toon 投影时，我写过一句“碰到自己就 IgnoreHit”。隔几个月再看，连“自己”指谁都说不清。把情形摆得具体一点。两个人并肩站在树下，甲的刘海不想给甲的脸投影，帽檐仍然要投，乙的手挡到甲脸前也要暗下来。把甲整个模型的 Cast Shadow 关掉，当然做不到。</p>
+<p>先把“灯从哪里被挡住”改成一张接收者和投影者的关系表。这里只演示自己定义的效果规则。</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>起点 P</th>
+<th>射线当前遇到的表面</th>
+<th>应做的事</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>甲的脸</td>
+<td>甲的刘海</td>
+<td>忽略，继续走</td>
+</tr>
+<tr>
+<td>甲的脸</td>
+<td>甲的帽檐</td>
+<td>保留这次遮挡</td>
+</tr>
+<tr>
+<td>甲的脸</td>
+<td>乙的刘海</td>
+<td>保留这次遮挡</td>
+</tr>
+<tr>
+<td>甲的衣服</td>
+<td>甲的刘海</td>
+<td>保留这次遮挡</td>
+</tr>
+<tr>
+<td>甲的脸</td>
+<td>树叶</td>
+<td>按叶片本来的透明度判断</td>
+</tr>
+</tbody></table></div>
+<p>只有第一行要改。把起点沿法线推远一点，碰巧越过刘海的时候，也可能越过乙的手。第一行和另外四行差在对象身份与部位，跟距离没有固定关系。</p>
+<h3>起点的信息怎么带到另一个三角形上</h3>
+<p>从甲的脸发出射线，走到一片头发的 Any Hit，当前实例和几何提供的是头发的信息。若到那里才去问“我是哪张脸发出来的”，已经晚了。得在 RayGen 取主表面的时候就把接收者身份记好。</p>
+<p>我在纸上给甲编 17 号，乙编 23 号，脸的分区号为 2，刘海为 5。先给相机可见的角色部分写一张小的身份图，沿用主视图深度关系。P 读出 (17,2)。把这两个值跟着射线往后传。遇到候选时，用候选自己的实例信息和材质分区，取出另一对编号。下面只写专门的豁免条件，其余候选仍按原材质判断。</p>
+<pre><code class="language-hlsl">bool SkipForFace(Receiver r, Candidate c)
+{
+    return r.valid &amp;&amp; c.valid
+        &amp;&amp; r.objectID == c.objectID
+        &amp;&amp; r.part == Face &amp;&amp; c.part == Fringe;
+}
+</code></pre>
+<p>第一关先查身份图。甲和乙共用同一件网格、同一张头发贴图，不能把材质 ID 当角色 ID。分区信息可以由段或 ID 贴图给，人物身份还需要实例一侧提供。若一个人物拆成头、衣服和头发三个组件，直接比较组件编号又会漏掉本来属于同一人的部件。要为这条规则选一个两边都认得的稳定编号。</p>
+<p>第二关是当前像素从哪儿取 ID。ID 为 17 和 23 的两个像素一平均会得到 20，可能恰好是第三个人。即便只存了 8 位，用双线性过滤把整数当颜色读也很危险。降分辨率追踪要让起点深度、法线和编号指向同一个主图像素。角色轮廓上，最怕拿到甲的深度和背景的 ID。</p>
+<p>第三关是命中程序有没有被执行。先前那条快捷遮挡路径可能给不透明段用了通用命中组，也可能直接强制候选不透明。即使把 <code>SkipForFace</code> 写得再仔细，程序都没进，结果仍是一整块黑。需要特殊判断的那一类段，要连几何的透明性分类、实例与射线的覆盖标记、阴影槽实际绑定的程序一起核对。修改载荷还得让调用两侧布局、管线允许的大小匹配。</p>
+<h3>只看脸亮了，怎么知道做对了</h3>
+<p>先把刘海留在原处，顺着同一条灯光方向，在它后面再放一片不透明的树叶。没有树叶时，忽略刘海后走到 Miss，脸亮。加上树叶后，仍然忽略刘海，但这一次树叶要把脸挡暗。若两次都亮，可能把“跳过这个候选”写成了“这条射线可见”。这两种结果在只有一层头发的测试里根本分不出来。</p>
+<p>回到 UE，要决定需不需要新增 Shading Model，可以先问自己改到了哪一步。若只想把连续的受光强度压成几档，着色时就有机会做。若想区分同一张脸上两种来源的阴影，单通道遮挡图算完时身份已经丢了。把 0 映射得再漂亮，也分不清这个 0 来自树叶还是刘海。这个练习里需要的最少信息，恰好来自前后两个表面。</p>
+<h2 id="s8">光源有面积以后</h2>
 <p>从桌上一点朝窗外的面光源取四个点，三条线被窗框挡住，一条畅通。等权的可见性平均是 0.25。只要每一条线检查的是二值遮挡，各自还是可以提前结束。半影来自不同采样点的结果不一样。</p>
 <p>在 UE 里读 <code>RenderRayTracingShadows</code> 时，我会把遮挡结果和最后的场景颜色分开。遮挡图正确，最后画面却发亮，就沿着降噪、上采样和光照合成继续找。只有原始射线结果就错了，才回头检查实例掩码、裁剪和射线区间。这个顺序比盯着最终画面的亮斑猜要快。</p>
-<h2 id="s4">延伸阅读</h2>
+<h2 id="s9">可见率是 1/4，光照也一定是 1/4 吗</h2>
+<p>给四个采样位置排个号。等面积、同样发光，仍然有可能因为距离和角度不同，对桌面贡献不同。先把无遮挡时每个采样的贡献算好，假设分别是 8、4、2、2，采用同一套归一化。</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>透过窗框的点</th>
+<th align="right">可见样本比例</th>
+<th align="right">实际留下的光占无遮挡总光的比例</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>第一个</td>
+<td align="right">1/4</td>
+<td align="right">8/16</td>
+</tr>
+<tr>
+<td>第二个</td>
+<td align="right">1/4</td>
+<td align="right">4/16</td>
+</tr>
+<tr>
+<td>第四个</td>
+<td align="right">1/4</td>
+<td align="right">2/16</td>
+</tr>
+</tbody></table></div>
+<p>可见率这张图三种情况都一样。若把可见率乘到同一个无遮挡积分结果上，第一种偏暗，最后一种偏亮。实时渲染里看见一张灰度 Shadow Mask，我会先去看它怎样定义、跟哪种灯光计算配套。离灯很远，角度和距离差别小时，这种近似往往更好。</p>
+<p>另一个好算的量是噪声。理想化地把可见性当成独立的 0、1 随机变量，期望为 p，N 条独立等权射线平均值的方差为</p>
+<div class="equation"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><mrow><mi mathvariant="normal">V</mi><mi mathvariant="normal">a</mi><mi mathvariant="normal">r</mi></mrow><mo stretchy="false">(</mo><mover accent="true"><mi>V</mi><mo>ˉ</mo></mover><mo stretchy="false">)</mo><mo>=</mo><mfrac><mrow><mi>p</mi><mo stretchy="false">(</mo><mn>1</mn><mo>−</mo><mi>p</mi><mo stretchy="false">)</mo></mrow><mi>N</mi></mfrac><mi mathvariant="normal">.</mi></mrow><annotation encoding="application/x-tex">{\rm Var}(\bar V)=\frac{p(1-p)}{N}.</annotation></semantics></math></span></div>
+<p>全亮、全暗都很稳定，正好一半被挡时最麻烦。p=0.5，1 条的标准差为 0.5，4 条降到 0.25，再降一半要 16 条。把一张半分辨率的阴影图放大，恰好在窗框边缘轮流采到亮面和暗面，还会叠加位置采样的误差。增加同一错误起点上的射线数，修不好起点跳到窗框另一边的问题。</p>
+<h2 id="s10">去 UE 里把两种距离输出找出来</h2>
+<p>在 <code>RayTracingShadows.cpp</code> 里找 <code>FOcclusionRGS</code> 和 <code>FOcclusionCS</code>，两个入口可以指到同一份 <code>RayTracingOcclusionRGS.usf</code>，一个走 RayGen，一个走计算路径。CPU 端还有光源类型、是否多样本、透射和降噪输出等排列。只打开这个文件搜到某个标记，还要确定它所在的分支确实编进了当前的 Shader。</p>
+<p>看 <code>DIM_DENOISER_OUTPUT</code> 对输出部分的控制，就能明白前面第二道题为什么值得单独问。在我读的版本中，一条路径会把 Shadow 和 ClosestRayDistance 等放进遮挡纹理。另一条路径单独写距离 UAV，有命中时用距离和除以命中次数。打了射线却全没命中、以及根本没有有效射线，也可以用不同的约定值来区分。</p>
+<p>假设四条射线里两条打到东西，两条飞出去，记录到的距离分别为 1 米和 3 米。最近值是 1，命中平均值是 2。把两次未命中当成零，再除以四也得到 1，数值碰巧相同，含义已经错了。把第二个距离改成 7 米再测，三个答案就变成了 1、4、2。读降噪输入时这个例子比一堵所有距离都相同的墙好用得多。</p>
+<h2 id="s11">顺手把 RTAO 放在旁边比一次</h2>
+<p><code>RayTracingAmbientOcclusionRGS.usf</code> 里同样能看到法线、射线范围、遮挡和命中距离，但这次不用瞄准一盏灯。理想化的环境可达性可以写成</p>
+<div class="equation"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><mi>A</mi><mo stretchy="false">(</mo><mi>P</mi><mo stretchy="false">)</mo><mo>=</mo><mfrac><mn>1</mn><mi>π</mi></mfrac><msub><mo>∫</mo><msup><mi mathvariant="normal">Ω</mi><mo>+</mo></msup></msub><mi>V</mi><mo stretchy="false">(</mo><mi>P</mi><mo separator="true">,</mo><mi>ω</mi><mo separator="true">,</mo><mi>r</mi><mo stretchy="false">)</mo><mi>max</mi><mo>⁡</mo><mo stretchy="false">(</mo><mn>0</mn><mo separator="true">,</mo><mi>n</mi><mo>⋅</mo><mi>ω</mi><mo stretchy="false">)</mo><mtext> </mtext><mi>d</mi><mi>ω</mi><mi mathvariant="normal">.</mi></mrow><annotation encoding="application/x-tex">A(P)=\frac1\pi\int_{\Omega^+} V(P,\omega,r)\max(0,n\cdot\omega)\,d\omega.</annotation></semantics></math></span></div>
+<p>按余弦分布抽方向，密度就是 cosθ/π。方向分布和积分中的这一项相消，在这个简化模型里直接平均每条射线的可见性就够了。若使用均匀半球密度，每条的权重就要变成 2cosθ。具体着色器还可能处理法线有效性、距离衰减和权重保护。</p>
+<p>在桌下放个抽屉，窗外的灯只照桌面，朝灯那条线可能完全不受影响。可桌下某个点能看到的半球变小了，AO 会变暗。到这里再把第一篇的地板反射放回来，三种效果都在问同一份几何场景，发射方向、终止条件和要带回来的量已经很不一样了。</p>
+<h2 id="s12">延伸阅读</h2>
 <ul>
 <li><a href="https://microsoft.github.io/DirectX-Specs/d3d/Raytracing.html#any-hit-shaders">Microsoft · Any Hit Shader</a></li>
 <li><a href="https://dev.epicgames.com/documentation/en-us/unreal-engine/hardware-ray-tracing-in-unreal-engine">Epic · 硬件光线追踪与阴影</a></li>

@@ -74,9 +74,34 @@ footer { padding: 26px 0 36px; justify-content: space-between; border-top: 1px s
 .experiment .bar { overflow: hidden; display: flex; border-radius: 6px; color: white; margin: 14px 0; height: 38px; line-height: 38px; text-align: center; }
 .bar span { background: #36635c; }
 .bar span + span { flex: 1; background: #ac4b26; }
+nav { max-height: calc(100dvh - 70px); overflow: auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent; overflow-wrap: anywhere; }
+nav a[aria-current] { font-weight: 600; }
+#tocSwitch { display: none; }
+.volume-link { display: inline-block; color: var(--accent); margin-left: 1.4em; font: 14px/1.6 'Segoe UI','Microsoft YaHei',sans-serif; }
+article h3 { margin: 1.65em 0 .7em; font-size: 1.23em; }
+.chapter h2 { border-top: 1px solid var(--line); margin-top: 2em; padding-top: 1.4em; }
+.chapter h3 { margin-top: 2em; font-size: 1.38em; }
+.chapter h4 { margin: 1.5em 0 .5em; font-size: 1.07em; }
+.chapter-meta { font-size: 14px; }
+.local-toc { margin: 1.2em 0 1.6em; background: var(--wash); padding: .6em 1.2em; border-radius: 6px; font-size: .91em; }
+.local-toc a { display: block; padding-block: .2em; }
+summary { cursor: pointer; }
+.demo { padding: 1.2em; background: var(--wash); border-radius: 10px; margin: 1.6em 0; font-size: 15px; font-variant-numeric: tabular-nums; }
+.demo:empty { display: none; }
+.demo label { display: flex; justify-content: space-between; gap: 1em; align-items: baseline; line-height: 1.6; }
+.demo b { color: var(--accent); }
+.demo input { accent-color: var(--accent); width: 100%; margin: 15px 0; cursor: pointer; }
+.demo svg { width: 100%; max-width: 515px; display: block; margin: .7em auto; }
+.demo text { font-size: 14px; fill: var(--ink); }
+.demo output { display: block; padding-top: .75em; border-top: 1px solid var(--line); }
 @media (max-width: 860px) {
   .layout { display: block; margin-top: 25px; }
-  aside { display: none; }
+  aside { margin-bottom: 24px; position: sticky; z-index: 1; top: 0; background: var(--paper); border-bottom: 1px solid var(--line); }
+  #tocSwitch { display: flex; width: 100%; justify-content: space-between; padding: 9px 2px; font-size: 15px; color: var(--accent); }
+  nav { position: static; max-height: 52dvh; gap: 0; padding: 0 8px 10px; border: 0; }
+  nav a { padding-block: 8px; }
+  nav span, #tocSwitch[aria-expanded=false] + nav { display: none; }
+  :root { scroll-padding-top: 66px; }
   article { font-size: 16px; }
   .hero { padding: 36px 0 28px; gap: 12px; }
   .hero svg { width: 18%; }
@@ -92,5 +117,7 @@ footer { padding: 26px 0 36px; justify-content: space-between; border-top: 1px s
   h1 { font-size: 29px; }
   pre, .equation { padding: 17px 14px; font-size: .86em; }
   .neighbors a { font-size: 15px; }
-  .experiment { padding: 14px; }
+  .experiment, .demo { padding: 14px; }
+  .volume-link { margin-left: .9em; font-size: 13px; }
+  .demo { font-size: 14px; }
 }

@@ -1,0 +1,899 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex,follow">
+  <title>UE5 Lumen学习笔记 · 系列连读 · Zoe</title>
+  <meta name="description" content="从墙面缓存到世界空间和屏幕探针，最后跟一帧窗户倒影，看看光照数据在哪些地方换了表示。">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="UE5 Lumen学习笔记 · 系列连读">
+  <meta property="og:description" content="从墙面缓存到世界空间和屏幕探针，最后跟一帧窗户倒影，看看光照数据在哪些地方换了表示。">
+  <link rel="canonical" href="https://robin-zoe.github.io/notes/series-lumen/">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2040%2040%22%20fill%3D%22none%22%3E%0A%20%20%3Cg%20stroke%3D%22%23bb522e%22%20stroke-linejoin%3D%22round%22%20stroke-linecap%3D%22round%22%20stroke-width%3D%222.2%22%3E%0A%20%20%20%20%3Cpath%20d%3D%22m20%202%2017%2010-17%2010L3%2012Z%22%20fill%3D%22%23bb522e%22%20fill-opacity%3D%22.09%22%2F%3E%0A%20%20%20%20%3Cpath%20d%3D%22m3%2020%2017%2010%2017-10M3%2028l17%2010%2017-10%22%2F%3E%0A%20%20%20%20%3Cpath%20d%3D%22M20%202v20m-8.5-5%2017-10%22%2F%3E%0A%20%20%3C%2Fg%3E%0A%3C%2Fsvg%3E%0A">
+  <script>try{if(localStorage.getItem('zoe-skin')==='dark')document.documentElement.dataset.skin='dark'}catch{}</script>
+  <link rel="stylesheet" href="../reader.css?v=2">
+  <script src="../reader.js?v=2" defer></script>
+</head>
+<body>
+  <header><a class="brand" href="../../" aria-label="Zoe 主页"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" fill="none">
+  <g stroke="#bb522e" stroke-linejoin="round" stroke-linecap="round" stroke-width="2.2">
+    <path d="m20 2 17 10-17 10L3 12Z" fill="#bb522e" fill-opacity=".09"/>
+    <path d="m3 20 17 10 17-10M3 28l17 10 17-10"/>
+    <path d="M20 2v20m-8.5-5 17-10"/>
+  </g>
+</svg>
+Zoe</a>
+    <a href="../../#articles">学习笔记</a><button id="skin" type="button">深色模式</button></header>
+  <main>
+    <div class="hero">
+      <div><div class="byline">Zoe <span>/</span> <time datetime="2025-11-08">2025.11.08</time> — 2026.02.15</div>
+        <h1><span>学习笔记　/　系列连读　·　4 篇</span>UE5 Lumen</h1></div>
+      <svg viewBox="0 0 300 200" aria-hidden="true" stroke="currentColor" stroke-width="1.2" fill="none" stroke-linejoin="round">
+    <pattern id="dots-1" width="12" height="12" patternUnits="userSpaceOnUse"><circle cx="6" cy="6" r=".7" stroke="none" fill="currentColor" opacity=".22"/></pattern>
+    <rect width="300" height="200" rx="9" fill="url(#dots-1)"/>
+    <path d="M1 12V1H12M288 1H299V12M1 188V199H12M288 199H299V188" opacity=".38"/>
+    <path d="M39 127 151 87 261 127 151 173Z" fill="var(--wash)"/>
+   <path d="M39 127V52L151 14 261 52V127 M151 14V87M39 52 151 96 261 52M151 96V173" stroke-dasharray="4 4"/>
+   <circle cx="151" cy="64" r="4" fill="var(--paper)"/><circle cx="194" cy="80" r="4" fill="var(--paper)"/><circle cx="237" cy="96" r="4" fill="var(--paper)"/><circle cx="108" cy="80" r="4" fill="var(--paper)"/><circle cx="151" cy="96" r="4" fill="var(--paper)"/><circle cx="194" cy="112" r="4" fill="var(--paper)"/><circle cx="65" cy="96" r="4" fill="var(--paper)"/><circle cx="108" cy="112" r="4" fill="var(--paper)"/><circle cx="151" cy="128" r="4" fill="var(--paper)"/><circle cx="151" cy="94" r="4" fill="var(--paper)"/><circle cx="194" cy="110" r="4" fill="var(--paper)"/><circle cx="237" cy="126" r="4" fill="var(--paper)"/><circle cx="108" cy="110" r="4" fill="var(--paper)"/><circle cx="151" cy="126" r="4" fill="var(--paper)"/><circle cx="194" cy="142" r="4" fill="var(--paper)"/><circle cx="65" cy="126" r="4" fill="var(--paper)"/><circle cx="108" cy="142" r="4" fill="var(--paper)"/><circle cx="151" cy="158" r="4" fill="var(--paper)"/><circle cx="151" cy="124" r="4" fill="var(--paper)"/><circle cx="194" cy="140" r="4" fill="var(--paper)"/><circle cx="237" cy="156" r="4" fill="var(--paper)"/><circle cx="108" cy="140" r="4" fill="var(--paper)"/><circle cx="151" cy="156" r="4" fill="var(--paper)"/><circle cx="194" cy="172" r="4" fill="var(--paper)"/><circle cx="65" cy="156" r="4" fill="var(--paper)"/><circle cx="108" cy="172" r="4" fill="var(--paper)"/><circle cx="151" cy="188" r="4" fill="var(--paper)"/>
+   <circle cx="151" cy="126" r="16" fill="var(--accent)" fill-opacity=".13"/>
+   <path d="M151 126l44.0 0.0" stroke="var(--accent)" stroke-width="1.9" stroke-opacity=".62"/><path d="M151 126l40.2 17.9" stroke="var(--accent)" stroke-width="1.9" stroke-opacity=".62"/><path d="M151 126l29.4 32.8" stroke="var(--accent)" stroke-width="1.9" stroke-opacity=".62"/><path d="M151 126l13.5 41.9" stroke="var(--accent)" stroke-width="1.9" stroke-opacity=".62"/><path d="M151 126l-4.8 43.7" stroke="var(--accent)" stroke-width="1.9" stroke-opacity=".62"/><path d="M151 126l-22.2 38.0" stroke="var(--accent)" stroke-width="1.9" stroke-opacity=".62"/><path d="M151 126l-35.8 25.6" stroke="var(--accent)" stroke-width="1.9" stroke-opacity=".62"/><path d="M151 126l-43.1 8.8" stroke="var(--accent)" stroke-width="1.9" stroke-opacity=".62"/><path d="M151 126l-43.0 -9.5" stroke="var(--accent)" stroke-width="1.9" stroke-opacity=".62"/><path d="M151 126l-35.3 -26.2" stroke="var(--accent)" stroke-width="1.9" stroke-opacity=".62"/><path d="M151 126l-21.6 -38.3" stroke="var(--accent)" stroke-width="1.9" stroke-opacity=".62"/><path d="M151 126l-4.1 -43.8" stroke="var(--accent)" stroke-width="1.9" stroke-opacity=".62"/><path d="M151 126l14.2 -41.7" stroke="var(--accent)" stroke-width="1.9" stroke-opacity=".62"/><path d="M151 126l29.9 -32.3" stroke="var(--accent)" stroke-width="1.9" stroke-opacity=".62"/><path d="M151 126l40.5 -17.3" stroke="var(--accent)" stroke-width="1.9" stroke-opacity=".62"/>
+   <circle cx="151" cy="126" r="6" fill="var(--accent)" stroke="none"/></svg>
+    </div>
+    <div class="layout">
+      <aside>
+        <button id="tocSwitch" type="button" aria-expanded="false" aria-controls="toc">全系列目录<span aria-hidden="true">＋</span></button>
+        <nav id="toc" aria-label="本文目录"><span>全系列目录</span><a href="#surface-cache">01　从一面红墙看 Surface Cache</a><a href="#radiance">02　探针里存的到底是哪一种光</a><a href="#screen-probes">03　Screen Probe 怎样还原每个像素的 GI</a><a href="#lumen-reflections">04　窗户移出屏幕，倒影由谁接手</a></nav>
+      </aside>
+      <article><p>从墙面缓存到世界空间和屏幕探针，最后跟一帧窗户倒影，看看光照数据在哪些地方换了表示。</p><section class="chapter"><h2 id="surface-cache">从一面红墙看 Surface Cache</h2>
+      <div class="chapter-meta"><a href="../surface-cache/">2025.11.08　单篇阅读 ↗</a></div>
+      <details class="local-toc"><summary>本篇目录</summary><a href="#surface-cache-s1">同一面墙，我为什么需要两套坐标</a><a href="#surface-cache-s2">拿一个方向拍墙</a><a href="#surface-cache-s3">把 Card 上的砖换算到 Atlas</a><a href="#surface-cache-s4">捕获一页的时候，哪些东西跟着写进去</a><a href="#surface-cache-s5">红墙关灯以后</a><a href="#surface-cache-s6">红色在第几步乘进去</a><a href="#surface-cache-s7">间接光又是哪里来的</a><a href="#surface-cache-s8">为什么灯灭了，墙上的颜色还没退干净</a><a href="#surface-cache-s9">看看窗洞里面</a><a href="#surface-cache-s10">最后，从桌子把这条射线读回来</a><a href="#surface-cache-s11">延伸阅读</a></details>
+      <p>看 Lumen 的示意图，最容易记住的是模型周围那一圈小方框。后来翻到 <code>FCardPageRenderData</code>、<code>FLumenPageTableEntry</code>，又出来一堆页表和图集。只想知道一面墙是什么颜色，怎么绕了这么远？</p>
+<p>想象在墙边放一张白桌子。阳光从窗户照在红墙上，桌面靠墙的一侧也会微微泛红。从桌面发一条射线，问到的第一件事是它打在了哪儿。假设已经知道交点在红墙上，问题还剩一半。墙上那一点究竟有多亮？</p>
+<p>我最初画的流程图只有两格，左边是 Trace，右边是 Lighting，中间一根箭头。把桌子挪到窗下，再在墙前放一扇门，这根箭头就画不下去了。门后那块墙在主视口里根本看不见。把摄像机挪开，墙又露了出来。桌子收到的间接光总不能跟着我转头。</p>
+<p>下面只跟一条路。假设屏幕空间这次没给出答案，后续追踪已经给出了命中位置和法线，命中点着色走 Surface Cache。先顺着写入的方向看一次，最后再站到桌子上把它读回来。</p>
+<pre><code class="language-text">模型构建      Mesh Cards 的方向和范围
+运行时捕获    Card 上各位置的表面属性
+场景照明      这些表面收到多少光，往外送出多少光
+命中点查询    这一次的交点能用其中哪几份数据
+</code></pre>
+<h3 id="surface-cache-s1">同一面墙，我为什么需要两套坐标</h3>
+<p>给墙建个局部坐标系。墙宽 4 米，高 2 米，中心在原点，正面朝我。右边记作 U 轴，上边记作 V 轴，朝我记作 N 轴。墙面有一块砖，中心相对墙中心向右 1 米、向上半米，表面比墙凸出 2 厘米。</p>
+<p>如果我的问题是“这块砖贴图的哪一块花纹朝着我”，应该去找画这块砖的三角形、三个顶点的 UV 和重心坐标。假如美术让一张纹理沿墙重复四次，同一个纹理坐标会在四个地方出现。拿这个 UV 直接存阴影，问题就来了。窗边那块砖能晒到太阳，另外三块晒不到，四次写入会互相覆盖。</p>
+<p>改成按墙上的位置存，事情就好办了。暂且规定左下角为原点，两个方向都映射到 0 到 1。把世界位置 P 减去中心 C，分别往三根轴上投影。</p>
+<div class="equation"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><mi>u</mi><mo>=</mo><mstyle scriptlevel="0" displaystyle="false"><mfrac><mn>1</mn><mn>2</mn></mfrac></mstyle><mo>+</mo><mfrac><mrow><mo stretchy="false">(</mo><mi>P</mi><mo>−</mo><mi>C</mi><mo stretchy="false">)</mo><mo>⋅</mo><mi>U</mi></mrow><mn>4</mn></mfrac><mo separator="true">,</mo><mspace width="1em"/><mi>v</mi><mo>=</mo><mstyle scriptlevel="0" displaystyle="false"><mfrac><mn>1</mn><mn>2</mn></mfrac></mstyle><mo>+</mo><mfrac><mrow><mo stretchy="false">(</mo><mi>P</mi><mo>−</mo><mi>C</mi><mo stretchy="false">)</mo><mo>⋅</mo><mi>V</mi></mrow><mn>2</mn></mfrac><mo separator="true">,</mo><mspace width="1em"/><mi>d</mi><mo>=</mo><mo stretchy="false">(</mo><mi>P</mi><mo>−</mo><mi>C</mi><mo stretchy="false">)</mo><mo>⋅</mo><mi>N</mi></mrow><annotation encoding="application/x-tex">u=\tfrac12+\frac{(P-C)\cdot U}{4},\quad
+v=\tfrac12+\frac{(P-C)\cdot V}{2},\quad
+d=(P-C)\cdot N</annotation></semantics></math></span></div>
+<p>这块砖落在 (0.75, 0.75)，深度是 0.02 米。再把它按原来的基向量拼回去，位置就出来了。</p>
+<div class="equation"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><mi>P</mi><mo>=</mo><mi>C</mi><mo>+</mo><mn>4</mn><mo stretchy="false">(</mo><mi>u</mi><mo>−</mo><mstyle scriptlevel="0" displaystyle="false"><mfrac><mn>1</mn><mn>2</mn></mfrac></mstyle><mo stretchy="false">)</mo><mi>U</mi><mo>+</mo><mn>2</mn><mo stretchy="false">(</mo><mi>v</mi><mo>−</mo><mstyle scriptlevel="0" displaystyle="false"><mfrac><mn>1</mn><mn>2</mn></mfrac></mstyle><mo stretchy="false">)</mo><mi>V</mi><mo>+</mo><mi>d</mi><mi>N</mi></mrow><annotation encoding="application/x-tex">P=C+4(u-\tfrac12)U+2(v-\tfrac12)V+dN</annotation></semantics></math></span></div>
+<p>这里为了好算，深度用了带符号的米，V 也朝上。真正写 Shader 时还要服从引擎的 V 轴约定、Card 的厚度和深度编码。我沿着 <code>GetSurfaceCacheData</code> 读到 <code>GetCardWorldPosition</code> 才注意到，做灯光时就靠这几个量把二维纹素放回三维。贴墙纸用的 UV 到这一步已经完成任务了。</p>
+<h3 id="surface-cache-s2">拿一个方向拍墙</h3>
+<p>如果墙是平的，从正面拍一张图就能记录大部分表面。墙上要是有个很深的窗洞，正面能拍到窗台的上沿，却很难拍清楚窗洞侧壁。给窗洞换个方向再拍，覆盖就会好一些。</p>
+<p>Card 可以理解成这样一次正交投影的描述。静态网格构建时会预先生成一组放置方式。运行时 Lumen 决定哪些区域需要分配空间，按需捕获表面，把颜色、法线、深度等数据放进图集。</p>
+<p>Card 描述从哪儿看，页表负责把投影里的位置对应到实际分配的纹理页。于是近处需要更多细节的墙和远处只占几个像素的墙，可以用不同的分辨率保存。</p>
+<p>给这次正交捕获加一块窗台。窗台水平向外伸半米。从正面看，上表面的投影面积接近零，继续提高正面图的分辨率也没多少用。再考虑一个更麻烦的形状，墙外有两片平行的百叶，沿 N 看过去它们恰好重叠。一个纹素只存一层深度，后面那片根本没被记下来。这两个例子对应投影面积过小、同一条投影线被遮挡，解决时需要找别的捕获方向或拆开几何。</p>
+<p>在构建数据里能找到 <code>MeshCards</code>，到了场景里还要带上实例变换。相同模型复制两堵墙，一堵放屋里，一堵放屋外。方向和范围的离线描述可以沿用。两堵墙本帧受到的照明差得很远，运行时查到的物理位置当然不能混在一起。</p>
+<h3 id="surface-cache-s3">把 Card 上的砖换算到 Atlas</h3>
+<p>翻到 <code>FLumenPageTableEntry</code> 时，我在纸上画了一张小得不能再小的图集。以下尺寸都为演算而设，忽略页边留白和层级回退，最后再加回去。</p>
+<ul>
+<li>这张 Card 希望保存 256 × 128 个纹素，每页放 64 × 64 个。</li>
+<li>图集是 512 × 512，每行能摆下 8 页。</li>
+<li>逻辑上这张 Card 有 4 列 2 行。物理上哪儿有空就把页放哪儿。</li>
+</ul>
+<p>找另一块砖，取它的 Card UV 为 (0.70, 0.60)。乘尺寸，向下取整，得到 (179, 76)。两个数各除以 64，整数商是页坐标 (2, 1)，余数是页内坐标 (51, 12)。这一行有 4 页，所以它在这组逻辑页里的相对下标是 6。</p>
+<pre><code class="language-text">逻辑页
+      0    1    2    3
+      4    5   [6]   7
+
+页表[这组页的起点 + 6]  →  物理页 (5, 3)
+图集纹素                  =  (5, 3) × 64 + (51, 12)
+                          =  (371, 204)
+</code></pre>
+<p>如果只读这个纹素的中心，归一化坐标为 (371.5, 204.5) / 512。到这里有三种 UV 了。美术 UV 取出墙纸花纹，Card UV 定位墙上的砖，Atlas UV 读已经捕获好的数据。假设明天图集整理了一次，页 6 搬到另一行，前两种 UV 一点也不需要改。</p>
+<p>这里还埋了个坑。把 u 慢慢往右推，推到第 6 页最右边，双线性过滤可能要用下一页的第一个像素。显存里紧贴这页的右邻居，完全有可能是一把椅子。所以读 <code>LumenSurfaceCacheSampling.ush</code> 时，要把页内有效范围、边界纹素、实际驻留的分辨率一起看。申请了一层细页，也得等这层有数据才能按那层去读。</p>
+<h3 id="surface-cache-s4">捕获一页的时候，哪些东西跟着写进去</h3>
+<p>我在笔记里把 <code>FCardPageRenderData</code> 记在 CPU 准备那一栏，把 <code>GetSurfaceCacheData</code> 记在消费者那一栏。把两头接起来，大致能回答下面几个问题。</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>拿到一块待更新区域</th>
+<th>如果少了这一步会怎样</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>按 Card 方向和这页范围准备捕获视图</td>
+<td>多页可能重复画整堵墙</td>
+</tr>
+<tr>
+<td>让相应网格用材质计算表面属性</td>
+<td>只知道几何形状，红漆和白漆没有差别</td>
+</tr>
+<tr>
+<td>写深度、法线、颜色、自发光等</td>
+<td>少了深度就难以从 Card 还原着色点，少了法线就不知道怎么受光</td>
+</tr>
+<tr>
+<td>将结果写到物理图集的指定矩形</td>
+<td>之后按页表查砖可能查到旧内容</td>
+</tr>
+</tbody></table></div>
+<p>有些实现会经过临时捕获纹理，再压缩或复制到最终图集。看抓帧时我先对照写入矩形和对应通道。只在整张 Atlas 缩略图里找一堵完整的墙，很可能怎么也找不到。</p>
+<h3 id="surface-cache-s5">红墙关灯以后</h3>
+<p>墙漆没换，红色的反照率还在。关掉那束阳光，墙反射到桌面上的光却应该暗下来。这也是读 Surface Cache 时要分开看的两类数据。</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>想查的量</th>
+<th>它怎样变化</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>表面颜色、法线和深度</td>
+<td>换材质、几何变化，可能需要重新捕获</td>
+</tr>
+<tr>
+<td>表面受到的直接光</td>
+<td>灯移动、遮挡物变化，都可能改变它</td>
+</tr>
+<tr>
+<td>表面的间接光</td>
+<td>还依赖其他表面回送的光，以及缓存更新进度</td>
+</tr>
+</tbody></table></div>
+<p>再看 <code>LumenSceneDirectLighting</code> 和 <code>LumenRadiosity</code>，前者更新直接光，后者估计表面之间传回来的间接光。照明结果可以分帧更新。射线命中时查缓存，省下的是反复在同一块墙面上求光照的工作。</p>
+<h3 id="surface-cache-s6">红色在第几步乘进去</h3>
+<p>假设墙漆的线性反照率是 (0.8, 0.1, 0.05)，直射和间接入射的辐照度各为 (3π, 3π, 3π) 和 (π, π, π)，不自发光。暂时用理想漫反射，在 <code>LumenSceneLighting.usf</code> 里沿 <code>CombineLumenSceneLightingCS</code> 找到 <code>CombineFinalLighting</code>，把解码后的几项写到一起。</p>
+<div class="equation"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><msub><mi>L</mi><mrow><mi mathvariant="normal">w</mi><mi mathvariant="normal">a</mi><mi mathvariant="normal">l</mi><mi mathvariant="normal">l</mi></mrow></msub><mo>=</mo><msub><mi>L</mi><mi>e</mi></msub><mo>+</mo><mfrac><msub><mi>ρ</mi><mrow><mi mathvariant="normal">w</mi><mi mathvariant="normal">a</mi><mi mathvariant="normal">l</mi><mi mathvariant="normal">l</mi></mrow></msub><mi>π</mi></mfrac><mrow><mo fence="true">(</mo><msub><mi>E</mi><mrow><mi mathvariant="normal">d</mi><mi mathvariant="normal">i</mi><mi mathvariant="normal">r</mi><mi mathvariant="normal">e</mi><mi mathvariant="normal">c</mi><mi mathvariant="normal">t</mi></mrow></msub><mo>+</mo><msub><mi>E</mi><mrow><mi mathvariant="normal">i</mi><mi mathvariant="normal">n</mi><mi mathvariant="normal">d</mi><mi mathvariant="normal">i</mi><mi mathvariant="normal">r</mi><mi mathvariant="normal">e</mi><mi mathvariant="normal">c</mi><mi mathvariant="normal">t</mi></mrow></msub><mo fence="true">)</mo></mrow></mrow><annotation encoding="application/x-tex">L_{\rm wall}=L_e+\frac{\rho_{\rm wall}}{\pi}\left(E_{\rm direct}+E_{\rm indirect}\right)</annotation></semantics></math></span></div>
+<p>这时墙往外送出 (3.2, 0.4, 0.2)。若只撤掉直射项，先假定间接项还维持上一刻的值，剩下 (0.8, 0.1, 0.05)。材质图集里的红色没变。这两个值都是场景线性量，不能把大于 1 的通道在这一步截成白色。</p>
+<p>这个数到了白桌子上还得再算一次。设从桌面看，这一小片墙覆盖 0.1 球面度，方向跟桌面法线的余弦为 0.5。把小片内的量看成常数，它给桌子的辐照度贡献约为</p>
+<div class="equation"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><mi mathvariant="normal">Δ</mi><msub><mi>E</mi><mrow><mi mathvariant="normal">t</mi><mi mathvariant="normal">a</mi><mi mathvariant="normal">b</mi><mi mathvariant="normal">l</mi><mi mathvariant="normal">e</mi></mrow></msub><mo>≃</mo><mo stretchy="false">(</mo><mn>3.2</mn><mo separator="true">,</mo><mn>0.4</mn><mo separator="true">,</mo><mn>0.2</mn><mo stretchy="false">)</mo><mo>×</mo><mn>0.5</mn><mo>×</mo><mn>0.1</mn><mo>=</mo><mo stretchy="false">(</mo><mn>0.16</mn><mo separator="true">,</mo><mn>0.02</mn><mo separator="true">,</mo><mn>0.01</mn><mo stretchy="false">)</mo><mi mathvariant="normal">.</mi></mrow><annotation encoding="application/x-tex">\Delta E_{\rm table}\simeq(3.2,0.4,0.2)\times0.5\times0.1
+=(0.16,0.02,0.01).</annotation></semantics></math></span></div>
+<p>桌子的反照率若是 0.75，往眼睛方向送出的这份漫反射约为 (0.0382, 0.0048, 0.0024)。算出来比红墙本身弱得多。先前我把墙上的 Final Lighting 直接当成桌面上的颜色，怎么调都红得发亮。两次除以 π 分别发生在两次漫反射上，墙的反照率只乘一次，桌子也只乘一次。</p>
+<h3 id="surface-cache-s7">间接光又是哪里来的</h3>
+<p>上面的式子把 E indirect 填成了 π，这一步偷了个懒。换成真实房间，墙要知道桌子返给它多少，桌子反过来又要问墙，这就绕回来了。</p>
+<p>把房间缩成两小块相向的漫反射面。设 A 自己受直射能贡献 1，B 没有直射，每次从对面收回来再反射出去的比例都是 1/4，先把其他量全塞进这个比例里。用上一轮的两项去估下一轮。</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>轮次</th>
+<th align="right">A</th>
+<th align="right">B</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>只算直接贡献</td>
+<td align="right">1</td>
+<td align="right">0</td>
+</tr>
+<tr>
+<td>1</td>
+<td align="right">1</td>
+<td align="right">0.25</td>
+</tr>
+<tr>
+<td>2</td>
+<td align="right">1.0625</td>
+<td align="right">0.25</td>
+</tr>
+<tr>
+<td>3</td>
+<td align="right">1.0625</td>
+<td align="right">0.265625</td>
+</tr>
+<tr>
+<td>无限次的解</td>
+<td align="right">16/15</td>
+<td align="right">4/15</td>
+</tr>
+</tbody></table></div>
+<p>这个例子说明缓存里已有的出射光为什么能作为后一次估计的输入。表里的轮次不能硬套成游戏里的帧号。更新预算、可见性、探针采样与时间累积都会改变传播速度。</p>
+<p>回到 <code>LumenRadiosity.cpp</code>，先找到 <code>BuildRadiosityTiles</code>。它列出这轮要更新的区域，跟着间接调度参数就能走到硬件射线或距离场追踪。得到探针往不同方向看见的光之后，还能看到 <code>SpatialFilterProbes</code>、<code>ConvertToSH</code> 和 <code>Integrate</code>。最后这个 Integrate 要给表面纹素补上间接项，离写进主画面的像素还有一段距离。</p>
+<p>这里我遇到过两个同名的 Integrate。一个输出去参与墙上的照明合并，另一个在 Screen Probe 那边给当前可见像素估 GI。只凭事件名判断，很容易把两笔工作算成重复开销。看它们的目标纹理尺寸和下一个读者，马上就分开了。</p>
+<h3 id="surface-cache-s8">为什么灯灭了，墙上的颜色还没退干净</h3>
+<p>到 <code>LumenSceneLighting.cpp</code> 搜 <code>BuildPageUpdatePriorityHistogram</code>。在一帧里能刷新的页有限，先按优先级计数，找预算能覆盖到的桶，再列出参与这次更新的页。直接光和间接光可以有各自的更新进度。</p>
+<p>假设本轮只能处理 6 页，优先级从高往低数，三个桶各有 2、3、9 页。前两档合起来用了 5 页，最后一档只剩 1 页的余量。看到第三档的一块砖还沿用旧颜色，先别急着去翻主视图的 TAA。沿着那块砖的物理地址看它这一帧到底有没更新，再看间接项是否仍受历史影响。这里的数字只用来说明分桶，实际还要看 GPU 端对边界桶和预算单位的处理。</p>
+<h3 id="surface-cache-s9">看看窗洞里面</h3>
+<p>在编辑器里打开 Lumen 的 Surface Cache 可视化，再用下面的命令看 Card 放在了哪里。</p>
+<pre><code class="language-text">r.Lumen.Visualize.CardPlacement 1
+</code></pre>
+<p>如果窗洞内壁出现没有覆盖的粉色区域，就能解释为什么追踪可以命中，取光照时却出了问题。可以先增加这件网格的 Max Lumen Mesh Cards 做对照。若整个房间连同家具都合成了一个复杂网格，我会优先检查是否适合拆开。</p>
+<p>还有一种更有意思的情况。表面在缓存里有覆盖，但它用相机方向控制颜色。换个方向捕获，得到的外观自然和主画面不同。多摆几张 Card 并不能替材质决定哪一种颜色才对。</p>
+<h3 id="surface-cache-s10">最后，从桌子把这条射线读回来</h3>
+<p>现在已知交点位置 X，沿其中一张候选 Card 投影，拿到的深度一定属于 X 吗？再把门放回来。沿 Card 的视线，门在墙前 20 厘米。如果这次查到门的深度，直接把它的颜色赋给墙就串色了。</p>
+<p>在 <code>LumenSurfaceCacheSampling.ush</code> 我会在 <code>TexelBilinearWeights</code>、<code>TexelVisibility</code> 和 <code>NormalWeight</code> 这三个地方停下来。第一个回答交点落在四个纹素的什么位置，第二个把深度等条件不合适的样本压下去，第三个考虑候选 Card 的朝向。下面仍用手算数值。</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>纹素</th>
+<th align="right">双线性权重</th>
+<th align="right">假设可用程度</th>
+<th align="right">相乘</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>左上</td>
+<td align="right">0.42</td>
+<td align="right">1</td>
+<td align="right">0.42</td>
+</tr>
+<tr>
+<td>右上</td>
+<td align="right">0.28</td>
+<td align="right">0</td>
+<td align="right">0</td>
+</tr>
+<tr>
+<td>左下</td>
+<td align="right">0.18</td>
+<td align="right">1</td>
+<td align="right">0.18</td>
+</tr>
+<tr>
+<td>右下</td>
+<td align="right">0.12</td>
+<td align="right">0</td>
+<td align="right">0</td>
+</tr>
+</tbody></table></div>
+<p>剩下的权重和为 0.6。若用这两项求当前 Card 内的颜色，比例应当是 0.7 和 0.3。假设朝向权重为 0.8，这张 Card 对多张候选加权的分量只有 0.48。要是另外一张 Card 能把窗洞看得更完整，就有机会贡献更多。四项全无效时得沿失败路径走，分母填个极小值也变不出一面墙。</p>
+<p>这也是我愿意先用一个窗洞做实验的原因。一张正面 Card 就足以把几种问题分出来。看不见侧壁，先查覆盖。能看见，位置却跳到窗框上，先查深度和尺度。位置也对，关灯后慢慢才暗下去，再查场景照明的更新。等这几项都对了，倒影里的高光依旧不像主画面，就要继续区分在命中点查漫反射缓存与现场算材质光照这两条路径。</p>
+<h3 id="surface-cache-s11">延伸阅读</h3>
+<ul>
+<li><a href="https://dev.epicgames.com/documentation/en-us/unreal-engine/lumen-technical-details-in-unreal-engine?application_version=5.7">Epic · Lumen 的 Surface Cache 与调试视图</a></li>
+<li><a href="https://advances.realtimerendering.com/s2022/SIGGRAPH2022-Advances-Lumen-Wright%20et%20al.pdf">Wright 等 · Lumen，SIGGRAPH 2022 讲义</a></li>
+</ul>
+</section>
+<section class="chapter"><h2 id="radiance">探针里存的到底是哪一种光</h2>
+      <div class="chapter-meta"><a href="../radiance/">2025.12.13　单篇阅读 ↗</a></div>
+      <details class="local-toc"><summary>本篇目录</summary><a href="#radiance-s1">方向信息什么时候能丢</a><a href="#radiance-s2">先给书页算一个具体的值</a><a href="#radiance-s3">如果每个方向只打一根射线</a><a href="#radiance-s4">三种探针放在哪里</a><a href="#radiance-s5">顺着世界空间网格找一颗探针</a><a href="#radiance-s6">为什么查同一扇窗，八颗探针看的方向还不一样</a><a href="#radiance-s7">格子跟着相机滑动，要不要整片重算</a><a href="#radiance-s8">球谐系数是哪一种光</a><a href="#radiance-s9">把两次积分拆开看</a><a href="#radiance-s10">回去看那个叫 IrradianceSH 的变量</a><a href="#radiance-s11">延伸阅读</a></details>
+      <p>我把笔记翻了一遍，发现自己给三张完全不同的图都写了“Probe 存光照”。过几天再看，还是说不清它们能不能互相替换。</p>
+<p>拿窗边的一本书做个小实验。书摊开一半，一页朝向窗户，另一页背着窗户。两页纸离得很近，颜色也一样，亮度却差了许多。如果附近的探针只存了一个 RGB，我该把这个值给哪一页？</p>
+<p>上篇算墙上的砖，用 Card UV 就能指到它。今天把一颗探针放到书脊上方一公分，探针悬在空中。这里没有砖，没有材质，连法线都没有。那把它放在这儿，究竟能计算出什么？</p>
+<p>我先把 <code>LumenRadiosity.usf</code> 里看到的几样东西记在下面。读到最后再回来解释，为什么有个名字里带 Irradiance 的变量，还能乘一次漫反射传递函数。</p>
+<pre><code class="language-text">WorldRayDirection    这条射线朝哪里发
+TraceRadiance        从那个方向看见什么
+IrradianceSH         一组带方向信息的系数
+RadiosityTexel       最后真正接收光的表面纹素
+</code></pre>
+<h3 id="radiance-s1">方向信息什么时候能丢</h3>
+<p>在空间中的一点，朝窗户看和朝天花板看，得到的入射辐亮度（Radiance）可以差很多。把这些方向的光投到一张法线为 n 的纸上，再加起来，就得到辐照度（Irradiance）。</p>
+<div class="equation"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><mi>E</mi><mo stretchy="false">(</mo><mi>n</mi><mo stretchy="false">)</mo><mo>=</mo><msub><mo>∫</mo><msup><mi mathvariant="normal">Ω</mi><mo>+</mo></msup></msub><msub><mi>L</mi><mi>i</mi></msub><mo stretchy="false">(</mo><mi>ω</mi><mo stretchy="false">)</mo><mtext> </mtext><mi>max</mi><mo>⁡</mo><mo stretchy="false">(</mo><mn>0</mn><mo separator="true">,</mo><mi>n</mi><mo>⋅</mo><mi>ω</mi><mo stretchy="false">)</mo><mtext> </mtext><mi mathvariant="normal">d</mi><mi>ω</mi></mrow><annotation encoding="application/x-tex">E(n)=\int_{\Omega^+} L_i(\omega)\,\max(0,n\cdot\omega)\,\mathrm d\omega</annotation></semantics></math></span></div>
+<p>假设窗户只占很小的一片立体角，贡献可以近似为一个方向。正对窗户时余弦是 1，转过 60° 后是 0.5，背过去就收不到这部分直射光了。换了法线，积分结果也跟着变。</p>
+<p>拿到 E 后，理想漫反射纸张反射出去的辐亮度还要乘反照率，再除以 π。这个 π 很容易算两遍，尤其是一个函数名里已经带着 Irradiance，下游又给它套了漫反射公式的时候。</p>
+<h3 id="radiance-s2">先给书页算一个具体的值</h3>
+<p>窗户方向的亮度取 20，立体角暂取 0.1 sr。这里取一个颜色通道，借用窄小光源的近似。在其余环境再加一层各方向都一样的底光，辐亮度取 0.2。这层光怎么加？我开始算的是 0.2 × 2π，理由是半球一共 2π 球面度。画一下就发现漏乘了斜入射的投影。</p>
+<p>取纸面法线为极轴，方向和它的夹角为 θ。极角从 θ 走到 θ+dθ 时，单位球上划出一圈窄带。窄带周长为 2π sinθ，宽为 dθ。把这一圈入射光都投到纸上，还要乘 cosθ。</p>
+<div class="equation"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><msub><mi>E</mi><mrow><mi mathvariant="normal">s</mi><mi mathvariant="normal">k</mi><mi mathvariant="normal">y</mi></mrow></msub><mo>=</mo><mn>0.2</mn><msubsup><mo>∫</mo><mn>0</mn><mrow><mi>π</mi><mi mathvariant="normal">/</mi><mn>2</mn></mrow></msubsup><mn>2</mn><mi>π</mi><mi>sin</mi><mo>⁡</mo><mi>θ</mi><mi>cos</mi><mo>⁡</mo><mi>θ</mi><mtext> </mtext><mi>d</mi><mi>θ</mi><mo>=</mo><mn>0.2</mn><mi>π</mi><mi mathvariant="normal">.</mi></mrow><annotation encoding="application/x-tex">E_{\rm sky}=0.2\int_0^{\pi/2} 2\pi\sin\theta\cos\theta\,d\theta=0.2\pi.</annotation></semantics></math></span></div>
+<p>于是翻书的过程只剩窗户那一项在动。规定 α 是纸面朝向和窗户方向的夹角，纸的反照率取 0.8，窗户的 20 作为底光之上的增量。</p>
+<div class="equation"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><msub><mi>L</mi><mi>o</mi></msub><mo stretchy="false">(</mo><mi>α</mi><mo stretchy="false">)</mo><mo>=</mo><mfrac><mn>0.8</mn><mi>π</mi></mfrac><mrow><mo fence="true">[</mo><mn>0.2</mn><mi>π</mi><mo>+</mo><mn>2</mn><mi>max</mi><mo>⁡</mo><mo stretchy="false">(</mo><mn>0</mn><mo separator="true">,</mo><mi>cos</mi><mo>⁡</mo><mi>α</mi><mo stretchy="false">)</mo><mo fence="true">]</mo></mrow><mi mathvariant="normal">.</mi></mrow><annotation encoding="application/x-tex">L_o(\alpha)=\frac{0.8}{\pi}\left[0.2\pi+2\max(0,\cos\alpha)\right].</annotation></semantics></math></span></div>
+<div class="demo" data-lab="book"></div>
+<p>书页平对窗户时约为 0.669，偏过 60° 后约为 0.415，完全背向窗户时还剩 0.16。翻到 90° 附近，现实里的窗户有面积，窗上半和下半消失的时刻会稍有区别。这里收成一个方向，所以曲线的拐点很硬。我们还假定翻动书页不挡住探针，现实中书页挡住窗光，入射分布也变了。</p>
+<p>这组数字有个很方便的检查办法。把窗户贡献设成零，然后把纸的反照率改成 1。均匀环境给 0.2，纸也应该反出 0.2。要是最后读出来 0.628 或者 0.064，沿着着色路径查一遍 π 通常就有收获。</p>
+<h3 id="radiance-s3">如果每个方向只打一根射线</h3>
+<p>假设手上只有 64 个方向。把整球切成 64 块相同的立体角，每块取一根射线代表它。每根要替约 0.196 sr 的范围说话。刚才那扇窗只有 0.1 sr，一根也落不进去怎么办？窗户的增量就丢了。碰巧有一根落进去，正对窗户时这一项约是 20 × 0.196，几乎是刚才算出来的两倍。</p>
+<p>这里有两个不同的误差。探针压根没有看到窗户，后面再多存几阶 SH 也没法凭空补出它。若已经准确采到窗户，压成低阶 SH 以后变成一个很宽的亮斑，那才轮到表示精度的问题。实际读图时可以分别看射线结果、过滤结果和最终表示。</p>
+<p>有了不均匀采样，不能再让每根射线都代表 4π/64。按整球上的密度 p 生成方向，试着用它来算刚才的 E。</p>
+<div class="equation"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><mover accent="true"><mi>E</mi><mo stretchy="true">^</mo></mover><mo stretchy="false">(</mo><mi>n</mi><mo stretchy="false">)</mo><mo>=</mo><mfrac><mn>1</mn><mi>N</mi></mfrac><munderover><mo>∑</mo><mrow><mi>i</mi><mo>=</mo><mn>1</mn></mrow><mi>N</mi></munderover><mfrac><mrow><msub><mi>L</mi><mi>i</mi></msub><mo stretchy="false">(</mo><msub><mi>ω</mi><mi>i</mi></msub><mo stretchy="false">)</mo><mi>max</mi><mo>⁡</mo><mo stretchy="false">(</mo><mn>0</mn><mo separator="true">,</mo><mi>n</mi><mo>⋅</mo><msub><mi>ω</mi><mi>i</mi></msub><mo stretchy="false">)</mo></mrow><mrow><mi>p</mi><mo stretchy="false">(</mo><msub><mi>ω</mi><mi>i</mi></msub><mo stretchy="false">)</mo></mrow></mfrac><mi mathvariant="normal">.</mi></mrow><annotation encoding="application/x-tex">\widehat E(n)=\frac1N\sum_{i=1}^{N}
+\frac{L_i(\omega_i)\max(0,n\cdot\omega_i)}{p(\omega_i)}.</annotation></semantics></math></span></div>
+<p>代入均匀整球分布 1/(4π)，就能得到上面那种算法。若只在某一张纸的正面半球均匀取样，密度改成 1/(2π)。这回算这张纸没问题，把探针转送给另一张朝向相反的纸时，恰好缺了另一半数据。放在空中的探针为什么值得保留整球信息，到这里就很具体了。</p>
+<h3 id="radiance-s4">三种探针放在哪里</h3>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>名称</th>
+<th>探针放在哪儿</th>
+<th>谁会用它</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Radiosity Probe</td>
+<td>Surface Cache 对应的表面上</td>
+<td>附近的表面纹素，更新间接光</td>
+</tr>
+<tr>
+<td>Radiance Cache Probe</td>
+<td>世界空间的分级网格中</td>
+<td>需要估计远处来光的追踪过程</td>
+</tr>
+<tr>
+<td>Screen Probe</td>
+<td>当前视图可见的表面上</td>
+<td>屏幕上邻近的着色像素</td>
+</tr>
+</tbody></table></div>
+<p>世界空间探针画出来像一堆小球。我之前一直想知道射线到底会碰到哪个球。换成“在这个位置，沿这个方向查询缓存”就好理解了。小球标记了数据存放的位置。查询时还要选层级，找邻近探针，处理方向、距离与插值。把球当成房间里真实的相交几何，反倒绕远了。</p>
+<h3 id="radiance-s5">顺着世界空间网格找一颗探针</h3>
+<p>先读 <code>LumenRadianceCacheInterpolation.ush</code>。我在 <code>GetRadianceProbeCoordFloat</code> 附近画了个三维网格。把相机附近铺得密一些，远处再用边长更大的格子套起来，就有了多层 Clipmap。层级越粗，同样多的格子能管越大一块区域，过门框时丢掉的位置细节也越多。</p>
+<p>假定这一层探针中心间隔 2 米，在同一套世界坐标里，第一颗中心是 (1,1,1)。查询点 (3.5,4,2.5) 相对它减原点再除以步长，得到 (1.25,1.5,0.75)。这儿已经把半格偏移算进第一颗中心了。向下取整是 (1,1,0)，小数部分是 (0.25,0.5,0.75)。</p>
+<p>把 Z 方向的两层拆开，不怕三线性插值看晕。</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>相对下角的 x、y</th>
+<th align="right">z=0 这一层</th>
+<th align="right">z=1 这一层</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>0,0</td>
+<td align="right">0.09375</td>
+<td align="right">0.28125</td>
+</tr>
+<tr>
+<td>1,0</td>
+<td align="right">0.03125</td>
+<td align="right">0.09375</td>
+</tr>
+<tr>
+<td>0,1</td>
+<td align="right">0.09375</td>
+<td align="right">0.28125</td>
+</tr>
+<tr>
+<td>1,1</td>
+<td align="right">0.03125</td>
+<td align="right">0.09375</td>
+</tr>
+</tbody></table></div>
+<p>加起来正好是 1。只看距离，z=1 这层 x=0 的两颗贡献大些。若墙从格子正中间穿过，位于隔壁亮房间的探针也能分到很大的权重。光凭这张表当然保证不了两边不串光。接下来得看近处有没有被真实追踪挡住、探针位置是不是被推离了墙内，以及这条路径具体怎样处理可见性。</p>
+<p>还有两个经常写混的下标。表里八个是逻辑坐标。<code>GetProbeIndexFromIndirectionTexture</code> 查的是这一个格子现在对应探针池的哪一个槽。<code>GetProbeWorldPosition</code> 还会结合实际的偏移。下标连续的两颗探针未必在屋里紧贴着，逻辑上挨着的两颗也没必要在 Atlas 上挨着。</p>
+<h3 id="radiance-s6">为什么查同一扇窗，八颗探针看的方向还不一样</h3>
+<p>设窗户中心在 (0,4)，查询点在 (0,0)，沿正 Y 看正好对着它。左边有颗探针在 (-1,0)。如果照抄正 Y，它看的是 (-1,4)。窗户只有半米宽时，很有可能看到一堵墙。真正看向窗心，方向应该沿 (1,4)，偏了约 14°。</p>
+<p>可我查缓存的时候真知道窗心离我四米吗？如果已经知道精确交点，很多时候也不用查这个近似了。看 <code>SampleRadianceCacheProbeWithParallaxCorrection</code> 里走球面近似的分支。给探针套一个半径 R 的球，从查询点 X 沿 d 打到这个球的远侧交点 Y，再让探针 P 往 Y 看。</p>
+<div class="equation"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><mo stretchy="false">∥</mo><mi>X</mi><mo>+</mo><mi>t</mi><mi>d</mi><mo>−</mo><mi>P</mi><msup><mo stretchy="false">∥</mo><mn>2</mn></msup><mo>=</mo><msup><mi>R</mi><mn>2</mn></msup><mo separator="true">,</mo><mspace width="2em"/><msub><mi>ω</mi><mi>P</mi></msub><mo>=</mo><mfrac><mrow><mi>X</mi><mo>+</mo><mi>t</mi><mi>d</mi><mo>−</mo><mi>P</mi></mrow><mrow><mo stretchy="false">∥</mo><mi>X</mi><mo>+</mo><mi>t</mi><mi>d</mi><mo>−</mo><mi>P</mi><mo stretchy="false">∥</mo></mrow></mfrac><mi mathvariant="normal">.</mi></mrow><annotation encoding="application/x-tex">\lVert X+t d-P\rVert^2=R^2,\qquad
+\omega_P=\frac{X+t d-P}{\lVert X+t d-P\rVert}.</annotation></semantics></math></span></div>
+<p>上面的二维例子里，选 R=√17，刚好能回到 (0,4)。改成 R=2，交点变成 (0,√3)，就向右偏到 30°。真实遮挡物有远有近，一颗球当然拟合不好所有深度。实现里还会做幅度补偿，缓和往格点靠近时产生的亮暗格纹。球的作用在这里终于说得通了。几何追踪没多出一个球形遮挡物。</p>
+<p>改过方向后再去找方向图。这里的二维坐标来自球面方向映射，一整块小图才属于一颗探针。如果将这块图当成从某只相机截出来的透视图去读，边缘处方向接续和旁边那一圈补边都会显得很奇怪。</p>
+<h3 id="radiance-s7">格子跟着相机滑动，要不要整片重算</h3>
+<p>我先假定一维上只放 5 颗，原来覆盖世界格子 10 到 14。镜头移动一个格子后变成 11 到 15。11 到 14 还能沿用，10 对应的槽有机会收回来给 15。若按本帧数组下标相同直接读上一帧，所有格子就都错了一格。</p>
+<p>在 <code>LumenRadianceCache.cpp</code> 可以按下面的名字找。不同用途的 Cache 会根据配置省掉一些环节。</p>
+<ol>
+<li>先看谁在标记要用的探针。比如 <code>MarkRadianceProbes(ScreenProbes)</code>，需求来自当前要做屏幕探针计算的区域。</li>
+<li>找 <code>UpdateCacheForUsedProbes</code> 和 <code>AllocateUsedProbes</code>，看旧槽能否继续用，新位置要不要领槽。</li>
+<li>跟 <code>SelectMaxPriorityBucket</code>、<code>AllocateProbeTraces</code>，分清有槽和本帧能刷新这两件事。短时间快速转身，缓存新露出的区域可能抢占预算。</li>
+<li>沿 <code>GenerateProbeTraceTiles</code> 到 <code>TraceFromProbes</code>。这边的射线起点已经是世界探针，别再拿屏幕像素的数量去乘它。</li>
+<li>看 <code>FilterProbeRadiance</code> 之后走向哪里。有的使用者要方向图和 Mip，有的配置会算 Irradiance 或准备遮挡数据。顺着真正绑定给下游的资源判断。</li>
+</ol>
+<h3 id="radiance-s8">球谐系数是哪一种光</h3>
+<p>SH 是表示方向函数的一种办法。只看到一组系数，还得去看写入它的函数有没有做过余弦卷积。</p>
+<p>例如在 Radiosity 的一种实现里，先把几个探针的入射光投到低阶球谐基上。假定某个表面纹素已经选好了四个探针，权重也固定下来。可以把各阶系数按权重插值，再用这个纹素自己的法线做余弦积分。线性运算允许这样换顺序。</p>
+<p>反过来，如果四个值已经分别按探针自己的法线积成了 RGB，再去混这四个数，就很难恢复书页转过 60° 以后该有的变化。读到一次纹理采样时，我现在会特意把“用的是谁的法线”写在旁边。</p>
+<h3 id="radiance-s9">把两次积分拆开看</h3>
+<p>用一组实球谐基 Y 表示来光。先把每个方向上的值投到基上，得到系数 c。再把朝向 n 的截断余弦投到同一套基上，得到系数 h。只写一个通道。</p>
+<div class="equation"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><msub><mi>c</mi><mi>j</mi></msub><mo>=</mo><msub><mo>∫</mo><msup><mi>S</mi><mn>2</mn></msup></msub><msub><mi>L</mi><mi>i</mi></msub><mo stretchy="false">(</mo><mi>ω</mi><mo stretchy="false">)</mo><msub><mi>Y</mi><mi>j</mi></msub><mo stretchy="false">(</mo><mi>ω</mi><mo stretchy="false">)</mo><mtext> </mtext><mi>d</mi><mi>ω</mi><mo separator="true">,</mo><mspace width="1em"/><msub><mi>h</mi><mi>j</mi></msub><mo stretchy="false">(</mo><mi>n</mi><mo stretchy="false">)</mo><mo>=</mo><msub><mo>∫</mo><msup><mi>S</mi><mn>2</mn></msup></msub><mi>max</mi><mo>⁡</mo><mo stretchy="false">(</mo><mn>0</mn><mo separator="true">,</mo><mi>n</mi><mo>⋅</mo><mi>ω</mi><mo stretchy="false">)</mo><msub><mi>Y</mi><mi>j</mi></msub><mo stretchy="false">(</mo><mi>ω</mi><mo stretchy="false">)</mo><mtext> </mtext><mi>d</mi><mi>ω</mi></mrow><annotation encoding="application/x-tex">c_j=\int_{S^2}L_i(\omega)Y_j(\omega)\,d\omega,\quad
+h_j(n)=\int_{S^2}\max(0,n\cdot\omega)Y_j(\omega)\,d\omega</annotation></semantics></math></span></div>
+<p>两者相乘再积分，正交性把不同编号的交叉项消掉。保留 K 个基时，结果近似成 K 次乘加。</p>
+<div class="equation"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><mi>E</mi><mo stretchy="false">(</mo><mi>n</mi><mo stretchy="false">)</mo><mo>≃</mo><munderover><mo>∑</mo><mrow><mi>j</mi><mo>=</mo><mn>0</mn></mrow><mrow><mi>K</mi><mo>−</mo><mn>1</mn></mrow></munderover><msub><mi>c</mi><mi>j</mi></msub><msub><mi>h</mi><mi>j</mi></msub><mo stretchy="false">(</mo><mi>n</mi><mo stretchy="false">)</mo><mi mathvariant="normal">.</mi></mrow><annotation encoding="application/x-tex">E(n)\simeq\sum_{j=0}^{K-1}c_jh_j(n).</annotation></semantics></math></span></div>
+<p>最容易检查的是只剩常量的情形。取实正交归一基，第一项 Y₀=1/√(4π)。底光恒等于 0.2，所以 c₀=0.2√(4π)。刚才纸面算过截断余弦的积分为 π，所以 h₀=π/√(4π)。一乘就是 0.2π。这个结果跟书页朝向没关系，和前面那道积分对上了。</p>
+<p>窗户的方向性得靠后面的项。按常见的实正交归一球谐约定，截断余弦卷积对 l=0、1、2 各带的系数因子分别是 π、2π/3、π/4。把半球轴向设成 Z，令 t=cosθ，第 l 带的因子就能从下面这条式子算。</p>
+<div class="equation"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><msub><mi>a</mi><mi>l</mi></msub><mo>=</mo><mn>2</mn><mi>π</mi><msubsup><mo>∫</mo><mn>0</mn><mn>1</mn></msubsup><mi>t</mi><msub><mi>P</mi><mi>l</mi></msub><mo stretchy="false">(</mo><mi>t</mi><mo stretchy="false">)</mo><mtext> </mtext><mi>d</mi><mi>t</mi><mo separator="true">,</mo><mspace width="1em"/><msub><mi>P</mi><mn>0</mn></msub><mo>=</mo><mn>1</mn><mo separator="true">,</mo><mspace width="1em"/><msub><mi>P</mi><mn>1</mn></msub><mo>=</mo><mi>t</mi><mo separator="true">,</mo><mspace width="1em"/><msub><mi>P</mi><mn>2</mn></msub><mo>=</mo><mo stretchy="false">(</mo><mn>3</mn><msup><mi>t</mi><mn>2</mn></msup><mo>−</mo><mn>1</mn><mo stretchy="false">)</mo><mi mathvariant="normal">/</mi><mn>2.</mn></mrow><annotation encoding="application/x-tex">a_l=2\pi\int_0^1 tP_l(t)\,dt,\quad
+P_0=1,\quad P_1=t,\quad P_2=(3t^2-1)/2.</annotation></semantics></math></span></div>
+<p>注意这里写到第 2 阶是为了算数。源码里见到 <code>FTwoBandSHVector</code>，它只包括 l=0 和 1，两带一共 1+3=4 个基。即使射线追得很准，想用这几个数存下镜中每一根窗棂也太勉强了。漫反射能用得上它，正因为接收面本来就要把半球上很大一块范围加到一起。</p>
+<h3 id="radiance-s10">回去看那个叫 IrradianceSH 的变量</h3>
+<p><code>Radiosity/LumenRadiosity.usf</code> 的投影阶段，用的是方向的 SH 基函数和按采样密度校正的 TraceRadiance。积到表面纹素时才看到 <code>CalcDiffuseTransferSH</code> 吃进这个纹素的世界法线，跟加权后的系数做 <code>DotSH</code>。具体预曝光、归一化和截负值的位置还得跟着实现读。仅凭变量名就断言它已经是书页上最后那个标量，会少看后面半段。</p>
+<p>顺便把上面所说的交换顺序写出来。探针 i 的系数是向量 cᵢ，混合权重是 wᵢ。固定接收点的法线 n，整个计算可以写成</p>
+<div class="equation"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><mrow><mo fence="true">(</mo><munder><mo>∑</mo><mi>i</mi></munder><msub><mi>w</mi><mi>i</mi></msub><msub><mi>c</mi><mi>i</mi></msub><mo fence="true">)</mo></mrow><mo>⋅</mo><mi>h</mi><mo stretchy="false">(</mo><mi>n</mi><mo stretchy="false">)</mo><mo>=</mo><munder><mo>∑</mo><mi>i</mi></munder><msub><mi>w</mi><mi>i</mi></msub><mrow><mo fence="true">(</mo><msub><mi>c</mi><mi>i</mi></msub><mo>⋅</mo><mi>h</mi><mo stretchy="false">(</mo><mi>n</mi><mo stretchy="false">)</mo><mo fence="true">)</mo></mrow><mi mathvariant="normal">.</mi></mrow><annotation encoding="application/x-tex">\left(\sum_i w_i c_i\right)\cdot h(n)
+=\sum_i w_i\left(c_i\cdot h(n)\right).</annotation></semantics></math></span></div>
+<p>如果右边每项都换成 h(nᵢ)，或者各自先把负数截掉，等号通常就不成立了。书的两页离得再近，朝向仍然不同。我现在重读探针代码，会先找法线在哪一行第一次参与，再看此前留下来的量还能不能给另一张纸用。</p>
+<h3 id="radiance-s11">延伸阅读</h3>
+<ul>
+<li><a href="https://dev.epicgames.com/documentation/en-us/unreal-engine/lumen-global-illumination-and-reflections-in-unreal-engine">Epic · Lumen 全局光照与反射</a></li>
+<li><a href="https://advances.realtimerendering.com/s2022/SIGGRAPH2022-Advances-Lumen-Wright%20et%20al.pdf">Wright 等 · Lumen 中的世界空间缓存与 Final Gather</a></li>
+</ul>
+</section>
+<section class="chapter"><h2 id="screen-probes">Screen Probe 怎样还原每个像素的 GI</h2>
+      <div class="chapter-meta"><a href="../screen-probes/">2026.01.11　单篇阅读 ↗</a></div>
+      <details class="local-toc"><summary>本篇目录</summary><a href="#screen-probes-s1">一个分块里可能有两层表面</a><a href="#screen-probes-s2">先算几张图的大小</a><a href="#screen-probes-s3">桌子挡住一半时，谁来决定补点</a><a href="#screen-probes-s4">每个起点往哪儿看</a><a href="#screen-probes-s5">同一颗探针，为什么会有两张 PDF</a><a href="#screen-probes-s6">哪些射线真的走到了场景中</a><a href="#screen-probes-s7">追踪方向和最后的小图还隔着一层</a><a href="#screen-probes-s8">从探针回到地板</a><a href="#screen-probes-s9">给桌沿下面的那个像素算一次权重</a><a href="#screen-probes-s10">最后的像素为什么还会抖</a><a href="#screen-probes-s11">延伸阅读</a></details>
+      <p>把镜头放低，让桌沿从画面中间穿过。桌沿上方是被太阳晒亮的桌面，下方是阴影里的地板。屏幕上只差一个像素，放回房间里，两个点可能差了一米。</p>
+<p>按固定间隔在屏幕上放探针，正好有一个落在桌面上。它周围那一小块地板该怎么办？</p>
+<p>这篇想搞懂一件具体的事。假设屏幕有两百万个像素，探针只有几千个，最后那张铺满屏幕的间接光是怎么来的？为此我把笔记里混在一起的三张方格纸拆开了。</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>方格纸上的一个格子</th>
+<th>格子里记什么</th>
+<th>横着走一步</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>屏幕</td>
+<td>一个像素的深度、材质等</td>
+<td>走到相邻像素</td>
+</tr>
+<tr>
+<td>探针图集的布局</td>
+<td>一颗探针的起点等属性</td>
+<td>换一个起点</td>
+</tr>
+<tr>
+<td>单颗探针内部的小图</td>
+<td>一个方向或一块方向区域的来光</td>
+<td>从原地转过一个角度</td>
+</tr>
+</tbody></table></div>
+<p>第三张纸又铺在第二张纸上。输入同样是 int2，含义可以差得很远。下面沿 UE 的 Screen Probe Gather 这一路跟，其他 Final Gather 实现先搁在一边。</p>
+<h3 id="screen-probes-s1">一个分块里可能有两层表面</h3>
+<p>读 <code>RenderLumenScreenProbeGather</code>，我先暂时跳过光追部分，只看生成了多少个起点。</p>
+<p>均匀探针按屏幕分块铺开，从选中的像素获得表面位置。拿 16 × 16 的分块打个比方，如果这个分块几乎全是地板，一个探针就能给周围许多像素提供信息。一旦桌沿横穿分块，地板像素和这个探针的深度关系就不对了。</p>
+<p>自适应放置会再检查一些候选位置。已有探针不能很好代表那里的表面，就有机会补一个。它有自己的分配预算，遮挡边界特别密时，不能指望每一条桌腿都分到一个专用探针。</p>
+<h3 id="screen-probes-s2">先算几张图的大小</h3>
+<p>假设视图是 1920 × 1080，DownsampleFactor 取 16。横向 120 列，纵向 67.5 行，要向上取整为 68 行，乘完是 8160 个均匀探针位置。最后一行只有半块有效画面。再假定每个有效探针按 8 × 8 组织追踪方向，在没加自适应探针、也没扣掉无效探针之前，方向槽就有 522240 个。</p>
+<pre><code class="language-text">第 (12, 7) 块，块的左上角在视图内 (192, 112)
+若这次取点偏移为 (5, 9)，落在视图内 (197, 121)
+若 ViewRectMin 是 (32, 8)，读取深度的位置还要加上它
+方向槽 (3, 6) 在紧密排列的 8 × 8 小图里是 (99, 62)
+</code></pre>
+<p>最后一行是 12 × 8 + 3 和 7 × 8 + 6。这个数拿去读主深度就彻底跑偏了。实现里还可能有额外行、补边、降采样和不同的 Gather 分辨率，实际资源大小要用绑定参数核对。方向槽数也不能直接报成硬件光追次数，后面还要经过屏幕追踪和压缩。</p>
+<p>在 <code>LumenScreenProbeGather.usf</code> 里搜 <code>GetScreenTileJitter</code>，均匀探针从 Tile 坐标还原到屏幕时会加上本次取点偏移。为什么后面从屏幕往回找探针的时候又出现它？把上面的 (197,121) 代回去，先减 (5,9) 再除以 16，正好回到 (12,7)。如果只在放置时加，回读时仍把探针当成在格子中心，整张插值网格就错开了。</p>
+<h3 id="screen-probes-s3">桌子挡住一半时，谁来决定补点</h3>
+<p>拿一个只剩 4 × 4 个采样位置的小示意。D 是桌面，F 是地板，星号标出原来的均匀探针。</p>
+<pre><code class="language-text"> D   D   D   D
+ D   D*  D   D
+ D   D   F   F
+ D   F   F   F
+</code></pre>
+<p>一个直觉做法是每个块检测最远和最近深度，差大就补。但镜头压得很低时，一整片平整的地板在视线方向也能拉开很大的深度差。更合适的问题是，以右下角 F 为接收点，它能从附近现成的探针拿到多少可靠的权重？</p>
+<p>在我读的版本里，CPU 这边从 <code>UniformPlacement</code> 往下，能找到 <code>AdaptivePlacementMark</code>、<code>AdaptivePlacementSpawn</code>，之后还有 <code>SetupAdaptiveProbeIndirectArgs</code>。前面决定哪些位置需要额外表示，后面把真正分到位置的探针数交给接下来的工作。打开一帧 GPU 事件时，要分清候选位置数、申请成功数、给最坏情况预留的图集空间。</p>
+<p>自适应数据怎么找回来也挺有意思。用 <code>ScreenTileAdaptiveProbeHeader</code> 找某块有几个额外候选，从 <code>ScreenTileAdaptiveProbeIndices</code> 找它们的编号。平铺索引要越过前面的均匀区。假设均匀区是刚才的 8160 个，某个自适应探针的相对编号是 3，它的全局探针编号就是 8163。用屏幕块编号去反算它的位置会落在奇怪的地方，所以还得读它实际选中的屏幕坐标。</p>
+<h3 id="screen-probes-s4">每个起点往哪儿看</h3>
+<p>想象在探针上放一台能看到四周的相机，把每个方向的来光记到一张小图里。这张小图的坐标表示方向，所以相邻两个纹素可能看到窗户的两侧，而隔壁探针的同一个纹素，看到的又可能是窗外和墙壁。</p>
+<p>重要性采样会把更多机会留给材质响应大、或者历史上来光较强的方向。举例说，房间里只有上方一小扇天窗很亮，如果十几条射线全打在暗墙上，估计值就会偏暗。增加天窗方向的抽样机会，还要让估计过程考虑这个方向被抽到的概率。</p>
+<pre><code class="language-text">屏幕上的点 P
+  ├─ 方向 1 → 桌板下沿
+  ├─ 方向 2 → 窗框
+  └─ 方向 3 → 视野外，交给后续追踪
+</code></pre>
+<p><code>TraceScreenProbes</code> 做完后，读到的仍是探针上的追踪结果。此时给每个像素查一个最近探针，桌沿附近很快就会出现一圈错误的颜色。</p>
+<h3 id="screen-probes-s5">同一颗探针，为什么会有两张 PDF</h3>
+<p>顺着 <code>LumenScreenProbeImportanceSampling.cpp</code>，我先看到 <code>ComputeBRDF_PDF</code>，然后又有 <code>ComputeLightingPDF</code>。把桌子换成一块磨砂板，想象上方有四个方向，光照和材质响应分开写。</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>方向</th>
+<th align="right">来光</th>
+<th align="right">材质响应和投影合在一起</th>
+<th align="right">相乘</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>A 正对一扇亮窗</td>
+<td align="right">40</td>
+<td align="right">0.02</td>
+<td align="right">0.8</td>
+</tr>
+<tr>
+<td>B 天花板</td>
+<td align="right">4</td>
+<td align="right">0.6</td>
+<td align="right">2.4</td>
+</tr>
+<tr>
+<td>C 墙</td>
+<td align="right">1</td>
+<td align="right">0.3</td>
+<td align="right">0.3</td>
+</tr>
+<tr>
+<td>D 桌下</td>
+<td align="right">0.5</td>
+<td align="right">0.08</td>
+<td align="right">0.04</td>
+</tr>
+</tbody></table></div>
+<p>只按入射光分，A 拿走将近九成机会。只看材质，又可能错过窗户。真正想多算几次的是右边那一列大的方向。假定每格等立体角，求和是 3.54，理想分配里 B 的比例约为 68%。麻烦在于还没追踪，怎么知道右边的数是多少？</p>
+<p>材质一侧可以从已经画出来的像素估。照明一侧可以尝试利用历史或缓存，取决于配置和有效性。旧相机下窗帘拉着，当前窗帘刚好拉开，上一帧的建议就落后了。这也是用旧信息引导时要考虑覆盖和探索的原因。上表只是说明构造建议分布的动机，<code>GenerateRays</code> 的实际实现还要处理离散的方向分块、细分和有限槽位。</p>
+<p>我在这里停下来重新算了一次权重。若用概率 0.5 选 B，其余三项各 1/6，一次抽中 B 就返回 2.4/0.5=4.8，抽中很暗的 D 返回 0.04/(1/6)=0.24。把四项各自的返回值乘回它的选中概率，再相加，仍然是 3.54。只增加朝亮处的次数，又把所有结果当作等面积样本去平均，整个房间就会凭空变亮。用分区细分来布置方向时，相应的账会体现在每个样本代表的方向面积里。</p>
+<h3 id="screen-probes-s6">哪些射线真的走到了场景中</h3>
+<p>把方向按编号排好，给其中八条编一组结果。S 表示屏幕追踪获得可靠命中，问号表示还需要继续。</p>
+<pre><code class="language-text">方向编号            0  1  2  3  4  5  6  7
+TraceScreen        S  ?  S  S  ?  ?  S  S
+CompactTraces         1        4  5
+后续任务编号           0        1  2
+</code></pre>
+<p>假设这条路径只挑出了 1、4、5。下一次调度的线程 1 对应的是原始方向 4。命中墙面后把值写到槽 1，方向图就串了。实现要么保留原来地址，要么能从压缩记录还原它。找出 <code>CompactTraces</code> 的输出由谁读，比只看一张结果图更容易理解后续的间接调度。</p>
+<p><code>LumenScreenProbeTracing.cpp</code> 中，屏幕路径可以利用视口内的信息。画面外、被前景挡住或者可靠性测试没过的方向，需要别的表示继续处理。软件路径里能见到 <code>TraceMeshSDFs</code> 与后续更粗的场景表示。硬件路径可以对加速结构发射线。两条路并非每条射线都要挨个走一遍。追踪距离、是否有 Radiance Cache 覆盖、最后是否落到天空等条件，也会改变当前方向的去向。</p>
+<p>假如窗户明明在画面里，射线越过前景桌沿时恰好落到一段深度不连续的区域，屏幕结果可能被拒绝。转动镜头，后续场景表示拿到的窗户亮度和屏幕颜色不同，切换处就可能跳一下。可以先盯住这一方向的命中标记和距离，看看变化发生在换追踪途径之前还是之后。</p>
+<h3 id="screen-probes-s7">追踪方向和最后的小图还隔着一层</h3>
+<p><code>LumenScreenProbeFiltering.cpp</code> 里的 <code>CompositeTraces</code> 很值得单独看。发射时为了多照顾天窗，方向分配可能不均匀。收回结果后，周围像素还得按统一的方向参数去查。比如 A 附近细分成四小块，B 还是一整块，按原始槽位顺序直接当一张均匀环境贴图来滤就对不上了。</p>
+<p>接下来还能找到 <code>CalculateMoving</code>、<code>TemporallyAccumulateRadiance</code>、<code>FilterRadianceWithGather</code>。它们会根据设置处理运动、历史和空间邻居。此时滤的是探针方向上的光。后面 <code>ScreenProbeConvertToIrradiance</code> 又会为积分准备适合查询的数据。画面上的 TAA 就算关掉，也不能由此断言探针没有再读历史。</p>
+<h3 id="screen-probes-s8">从探针回到地板</h3>
+<p>走到 Gather 和 Integrate，我会把它拆成两个方向的问题。</p>
+<p>一是沿屏幕找邻居。相隔很近的投影位置未必在同一个表面上，可以结合深度、目标点到邻居切平面的距离等信息，降低跨面的影响。桌面那个探针对地板像素的贡献应该很小。</p>
+<p>二是沿半球收光。选到能用的探针后，还要针对当前像素的法线积分。不同设置下会遇到球谐、预积分的方向图或采样积分等实现。最后还要和材质响应一起参与间接光合成。</p>
+<p>想知道漏光出在哪一步，可以在同一帧分别看探针的位置、探针的方向图、积分后的漫反射间接光。如果地板上连一个合适的起点都没有，给桌面上的探针多发一倍射线，得到的也只是更准确的桌面光照。</p>
+<h3 id="screen-probes-s9">给桌沿下面的那个像素算一次权重</h3>
+<p>选地板上的 P，世界法线 n 朝上。四个候选探针在世界空间的位置为 Qᵢ。先过 P 作接收面的切平面，把每个 Qᵢ 到这个平面的垂直距离写出来。</p>
+<div class="equation"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><msub><mi>d</mi><mi>i</mi></msub><mo>=</mo><mi mathvariant="normal">∣</mi><mo stretchy="false">(</mo><msub><mi>Q</mi><mi>i</mi></msub><mo>−</mo><mi>P</mi><mo stretchy="false">)</mo><mo>⋅</mo><mi>n</mi><mi mathvariant="normal">∣</mi><mo separator="true">,</mo><mspace width="2em"/><msub><mi>b</mi><mi>i</mi></msub><mo>=</mo><msubsup><mi>w</mi><mi>i</mi><mrow><mi mathvariant="normal">s</mi><mi mathvariant="normal">c</mi><mi mathvariant="normal">r</mi><mi mathvariant="normal">e</mi><mi mathvariant="normal">e</mi><mi mathvariant="normal">n</mi></mrow></msubsup><mtext> </mtext><msup><mn>2</mn><mrow><mi>k</mi><mtext> </mtext><msub><mi>d</mi><mi>i</mi></msub><mi mathvariant="normal">/</mi><msub><mi>z</mi><mi>P</mi></msub></mrow></msup><mi mathvariant="normal">.</mi></mrow><annotation encoding="application/x-tex">d_i=|(Q_i-P)\cdot n|,\qquad
+b_i=w_i^{\rm screen}\,2^{k\,d_i/z_P}.</annotation></semantics></math></span></div>
+<p>这里 z 是正的场景深度，k 取负值。这个写法对应 <code>ScenePlane</code>、<code>PlaneDistances</code>、<code>RelativeDepthDifference</code> 和指数衰减那条分支。有效深度检查、植被的权重参数另外处理。公式的好处是同在地板上的两点离得再远，理想平面距离仍为零。它们在屏幕上相隔多远则由前面的双线性权重处理。</p>
+<p>为便于手算，令 z=4 米，k=−40。桌面比地板高 0.8 米，衰减是 2 的负 8 次方。给四个候选如下数据。</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>探针</th>
+<th align="right">原权重</th>
+<th align="right">高出地面</th>
+<th align="right">衰减后权重</th>
+<th align="right">假设它给出的亮度</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>左上桌面</td>
+<td align="right">0.42</td>
+<td align="right">0.8</td>
+<td align="right">0.00164</td>
+<td align="right">8</td>
+</tr>
+<tr>
+<td>右上桌面</td>
+<td align="right">0.28</td>
+<td align="right">0.8</td>
+<td align="right">0.00109</td>
+<td align="right">8</td>
+</tr>
+<tr>
+<td>左下地面</td>
+<td align="right">0.18</td>
+<td align="right">0</td>
+<td align="right">0.18</td>
+<td align="right">0.2</td>
+</tr>
+<tr>
+<td>右下地面</td>
+<td align="right">0.12</td>
+<td align="right">0</td>
+<td align="right">0.12</td>
+<td align="right">0.2</td>
+</tr>
+</tbody></table></div>
+<p>普通插值给出 5.66。加上这一次几何判断，把新权重除以总和再算，大约是 0.270。还是比 0.2 亮，但已经离正确的地面近得多。再想一个极端情况，四颗都在桌上。每颗都衰减到原来的 1/256，然后归一化，结果依然是 8。刚才为什么要花精力补探针，现在就能从这个反例里看出来了。</p>
+<p>回到着色器，原有角点权重低于 <code>MIN_PROBE_INTERPOLATION_WEIGHT</code> 时，启用自适应的分支有机会去翻这个 Tile 的候选列表，拿 <code>GetAdaptiveProbeInterpolationWeight</code> 重新比较。把上面那个极端例子的四个差样本换进来一个好的，往往比调大衰减系数管用。</p>
+<h3 id="screen-probes-s10">最后的像素为什么还会抖</h3>
+<p>设四颗已经选好，两颗贡献几乎为零，剩下两颗权重为 0.6 和 0.4，亮度是 0.1 和 0.6。老老实实都取回来，结果是 0.3。如果这条排列选择随机插值，按权重只查一颗，这一帧可能是 0.1，下一帧可能是 0.6，长期均值仍是 0.3。单帧省掉的读数，要靠后续的时空稳定来换。这个例子只说明随机选邻居的估计，不代表所有材质在所有模式都只取一次。</p>
+<p>因此我会把同一段桌沿依次停在四个地方看。先看探针取点有没有跳到桌上。然后看方向图里窗户对应的亮斑有没有忽明忽暗。再看 <code>StochasticScreenProbeSample</code> 和积分后的像素。最后看 <code>TemporalReprojection</code> 能不能在桌沿移动后拒绝旧表面。第一次出现跳变的位置不同，拿来对照的开关也不同。</p>
+<p>这一路算下来，省下最多射线的地方是让很多像素借用同一批起点。桌沿恰恰是这种借用关系最容易破裂的地方。下一篇换到镜面，同一位置只转一点视角就可能看到完全不同的窗格，那时方向上的处理也得跟着换。</p>
+<h3 id="screen-probes-s11">延伸阅读</h3>
+<ul>
+<li><a href="https://advances.realtimerendering.com/s2022/SIGGRAPH2022-Advances-Lumen-Wright%20et%20al.pdf">Wright 等 · Screen Probe Gather 图解</a></li>
+<li><a href="https://dev.epicgames.com/documentation/en-us/unreal-engine/lumen-performance-guide-for-unreal-engine">Epic · Lumen 性能指南</a></li>
+</ul>
+</section>
+<section class="chapter"><h2 id="lumen-reflections">窗户移出屏幕，倒影由谁接手</h2>
+      <div class="chapter-meta"><a href="../lumen-reflections/">2026.02.15　单篇阅读 ↗</a></div>
+      <details class="local-toc"><summary>本篇目录</summary><a href="#lumen-reflections-s1">从最后一张纹理倒着找</a><a href="#lumen-reflections-s2">粗糙度已经进 GBuffer 了，为什么还要标记一遍</a><a href="#lumen-reflections-s3">半分辨率究竟选了哪一个点</a><a href="#lumen-reflections-s4">从地板出发的那条线</a><a href="#lumen-reflections-s5">屏幕里能找到什么</a><a href="#lumen-reflections-s6">压缩的是哪些工作</a><a href="#lumen-reflections-s7">从深度图换到场景</a><a href="#lumen-reflections-s8">同一个交点，两种取色办法</a><a href="#lumen-reflections-s9">Resolve 为何要把邻居的交点再算一次</a><a href="#lumen-reflections-s10">时间滤波要跟地板走，还是跟窗户走</a><a href="#lumen-reflections-s11">还有一遍空间滤波</a><a href="#lumen-reflections-s12">回到那一帧，我准备怎样验证</a><a href="#lumen-reflections-s13">延伸阅读</a></details>
+      <p>把相机慢慢往下压，画面里只剩下地板。窗户刚离开屏幕上沿，倒影的颜色有时会跟着变一下。这个现象可以从两个问题入手。还有没有办法找到窗户？找到以后，窗户的颜色从哪里来？</p>
+<p>我把画面定在窗框刚好贴着屏幕上边缘的地方。地板在下方，窗框顶上贴了一小块亮铜片。接下来只关心地板上的一个像素 P。相机再低一点，铜片本身就看不见了，P 却仍在屏幕中间。</p>
+<p>这里其实有三个“看不见”。P 在主视图里被挡住了，自然没有反射的出发点。P 看得见，铜片出了屏幕，屏幕追踪少了一层资料。P 和铜片的位置都找到了，求值那一步却拿不到铜片的高光。三个结果画在最终的 SceneColor 上可能都叫“倒影没了”。</p>
+<p>读反射以前最好先看<a href="../screen-probes/">屏幕探针那篇</a>。两边都要从场景深度出发、在屏幕里试探，再把没完成的工作交给别的表示。分歧从第一次选方向就开始了。漫反射需要知道地板上方整个半球的来光，锐利的窗框倒影却对很窄的一束方向特别敏感。</p>
+<h3 id="lumen-reflections-s1">从最后一张纹理倒着找</h3>
+<p>先把范围缩到桌面延迟渲染下、不透明表面上的 Lumen Reflections。水、前层半透明、特殊材质分层可以有各自的入口。本文按我读的 5.7 代码来拆，和早些版本的笔记对照时，尽量认资源与算法，别认固定的事件序号。</p>
+<p>我从 <code>RenderLumenReflections</code> 返回的纹理反向看，遇到的第一件事居然是滤波。再往上才分别是把低分辨率结果还原到着色分辨率、追踪、生成射线、挑出哪些区域要工作。顺过来可以画成这样。</p>
+<pre><code class="language-text">GBuffer / 深度
+   ↓
+分块标记和列表 ──→ 哪些块要准备射线，哪些块需要写结果
+   ↓
+GenerateRays ───→ 从哪里出发，朝哪儿，带多宽的角度
+   ↓
+TraceScreen ────→ 先把屏幕里能解答的部分填上
+   ↓ 未完成的记录
+CompactTraces ┬─ 软件 → 单体距离场和全局距离场等
+              └─ 硬件 → 加速结构、缓存光照或命中处着色
+   ↓
+TraceRadiance / TraceHit
+   ↓
+Resolve → TemporalAccumulation → Spatial → 间接高光合成
+</code></pre>
+<p>抓帧里不会每一行都按这张图只出现一次。列表可以压缩多次，远场可以另开一轮。有的 Pass 不开，有的一个线程组覆盖多个工作项。为了能对上，我给 P 留了三套地址。</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>需要定位的东西</th>
+<th>用哪套地址</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>地砖材质和最后要写的像素</td>
+<td>主视图的着色坐标</td>
+</tr>
+<tr>
+<td>存一条反射射线的位置</td>
+<td>追踪分辨率下的坐标</td>
+</tr>
+<tr>
+<td>这一次派发究竟处理第几个工作项</td>
+<td>当前列表中的索引，必须解包后才知道属于谁</td>
+</tr>
+</tbody></table></div>
+<p>我之前拿 Resolve 的像素坐标去找压缩后第几个线程，怎么都对不上。只要相机稍微动一下，前面的工作项数量就变了，索引当然会变。追踪表面要跟住 P，追踪调度才看列表下标。</p>
+<h3 id="lumen-reflections-s2">粗糙度已经进 GBuffer 了，为什么还要标记一遍</h3>
+<p>把地板的一半换成地毯。假如当前视口有 1920 × 1080 个像素，给每个像素发一条射线，总共有两百多万个起点。粗糙地毯的高光很宽，上一节的屏幕探针已经能提供一部分粗糙高光。再为每个毛绒纤维去追一条独立的反射，未必划算。</p>
+<p><code>NeedRayTracedReflections</code> 先按反射类型分开。我关心的普通表面还要检查材质有效性，并经 <code>NeedsLumenReflections</code> 等判断。除了粗糙度，还可能有顶层、背面漫反射和清漆。笔记里常用“0.4 以上不追”帮助理解，实际工程先看视图最终得到的上限、控制台覆盖和正在处理的材质。调了上限以后，地毯也可能进来。</p>
+<h4>一张标记图还不能直接给 Dispatch 用</h4>
+<p>假设把一张图分成 4 × 3 个块，每块只写一个标记，行优先编号。</p>
+<pre><code class="language-text">编号                 是否至少有一个像素需要独立反射
+ 0   1   2   3                   0  1  1  0
+ 4   5   6   7                   0  0  1  0
+ 8   9  10  11                   1  0  0  0
+
+一种合法列表     [1, 2, 6, 8]
+</code></pre>
+<p>发 12 组再让其中 8 组马上返回，仍得把那 8 组启动起来。另一种办法是前一轮把有效位置压紧，顺便记下数量。下一轮只发 4 组，组号 2 读到 6，回到原图找第 6 块。GPU 生成间接调度参数，CPU 不必先把计数取回去。并行追加时列表顺序可能不一样，恢复出来的位置集合才是要对照的量。</p>
+<p>在 <code>LumenReflections.usf</code> 里看 <code>ReflectionTileClassificationBuildListsCS</code>。对应 C++ 里还能找到 <code>InitReflectionIndirectArgs</code>、<code>TileClassificationBuildLists</code> 和适用配置下的 <code>TileClassificationBuildTracingLists</code>。为什么多一个 Tracing？假定追踪宽高都减半，同样边长的工作组在原图上覆盖的面积变大。追踪和最终写结果用的块就没有一一对应的保证。</p>
+<p>还有一层筛选在 GenerateRays 里面。一个 Tile 里只有黄铜门槛那两列需要反射，整个 Tile 进入列表，并不等于剩下的地毯像素也都有射线。如果只看 Tile 数去估算 RayQuery 次数，遇到窄边或稀疏金属装饰会差得很厉害。</p>
+<h3 id="lumen-reflections-s3">半分辨率究竟选了哪一个点</h3>
+<p>把视口原点设为零，宽高各除以二。追踪坐标 (10, 6) 对应的四个屏幕像素是 (20,12)、(21,12)、(20,13)、(21,13)。常见的第一个误解是取四个点的位置和法线的平均值，从平均点发一条射线。</p>
+<p>要是前两个点是桌沿，后两个点是地板，平均深度恰好落在半空中。此时射线可能穿过桌板背面，打到一个根本不应看见的地方。所以要到 <code>ReflectionGenerateRaysCS</code> 看实际获取材质的坐标。</p>
+<h4>把 GetScreenTileJitter 手算四遍</h4>
+<p>我读的 <code>LumenReflectionCommon.ush</code> 在两轴都降采样的这条分支里，会把低分格点在 2×2 小区内的位置也算进去。把帧相位记作 f，格点坐标记作 (u,v)。省掉边界处理，写成算式就是</p>
+<div class="equation"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><mi>k</mi><mo>=</mo><mo stretchy="false">(</mo><mo stretchy="false">(</mo><mi>u</mi><mtext> </mtext><mo lspace="0.22em" rspace="0.22em"><mrow><mi mathvariant="normal">m</mi><mi mathvariant="normal">o</mi><mi mathvariant="normal">d</mi></mrow></mo><mtext> </mtext><mn>2</mn><mo stretchy="false">)</mo><mo>+</mo><mn>2</mn><mo stretchy="false">(</mo><mi>v</mi><mtext> </mtext><mo lspace="0.22em" rspace="0.22em"><mrow><mi mathvariant="normal">m</mi><mi mathvariant="normal">o</mi><mi mathvariant="normal">d</mi></mrow></mo><mtext> </mtext><mn>2</mn><mo stretchy="false">)</mo><mo>+</mo><mi>f</mi><mo stretchy="false">)</mo><mtext> </mtext><mo lspace="0.22em" rspace="0.22em"><mrow><mi mathvariant="normal">m</mi><mi mathvariant="normal">o</mi><mi mathvariant="normal">d</mi></mrow></mo><mtext> </mtext><mn>4.</mn></mrow><annotation encoding="application/x-tex">k=((u\bmod2)+2(v\bmod2)+f)\bmod4.</annotation></semantics></math></span></div>
+<p>k 的高位决定横向偏移，低位取反决定纵向偏移。于是得到下面的表，坐标按左上为原点，向右向下为正。</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th align="right">相位 f</th>
+<th>格点 (10,6) 从哪儿取</th>
+<th>相邻格点 (11,6) 从哪儿取</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="right">0</td>
+<td>(20,13) 左下</td>
+<td>(22,12) 左上</td>
+</tr>
+<tr>
+<td align="right">1</td>
+<td>(20,12) 左上</td>
+<td>(23,13) 右下</td>
+</tr>
+<tr>
+<td align="right">2</td>
+<td>(21,13) 右下</td>
+<td>(23,12) 右上</td>
+</tr>
+<tr>
+<td align="right">3</td>
+<td>(21,12) 右上</td>
+<td>(22,13) 左下</td>
+</tr>
+</tbody></table></div>
+<div class="demo" data-lab="tiles"></div>
+<p>相位为 0 时，四个相邻格点正好在主图 4×4 区域的每一行、每一列各取一个位置。棋盘里四辆车互相吃不到的那种排法，注释里才会出现 four rooks。换个低分格点，四帧覆盖的还是自己的四个像素，开始的位置却不同。</p>
+<p>若只在水平方向降采样，代码另有一条分支，把行号和帧相位组合，只在左右两个位置之间切换。全分辨率这一步给零偏移。可以把它和相机投影上的 TAA jitter 分开看。前者决定取哪一个屏幕像素，后者改变这一帧主画面采样的位置。把这两组变化分开，才好排查静止镜头的细线跳动。</p>
+<h4>剩下三个像素会黑三帧吗</h4>
+<p>不会等四帧攒齐再显示。这一帧本身就有 Resolve，把周围的追踪结果还原到着色位置。下一帧换一个代表点，有机会取得更全的细节，时间累积再决定上次的值还能保留多少。若硬把上一帧锁住，遮挡变化和镜头移动会马上让这套办法露馅。</p>
+<p>有一个小实验很适合检查。让 2×2 左边是镜面，右边是粗糙木头。代表点落在两种材质上，发出的方向和需要独立反射的判断可能也变。放大最终图时看到的是 Resolve、空间邻居和历史的共同结果。只想看选点，应该在生成射线后先看有效标记和起点深度。</p>
+<h3 id="lumen-reflections-s4">从地板出发的那条线</h3>
+<p>P 指向眼睛的单位向量记成 V。完美镜面时，入射方向为 −V。在地板法线 N 上反射，得到</p>
+<div class="equation"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><mi>L</mi><mo>=</mo><mn>2</mn><mo stretchy="false">(</mo><mi>N</mi><mo>⋅</mo><mi>V</mi><mo stretchy="false">)</mo><mi>N</mi><mo>−</mo><mi>V</mi><mi mathvariant="normal">.</mi></mrow><annotation encoding="application/x-tex">L=2(N\cdot V)N-V.</annotation></semantics></math></span></div>
+<p>磨砂地板上的纹理法线给的是这一小块表面的朝向，微表面模型还允许许多更小的镜面有不同方向。对于粗糙的镜面反射，要抽一条方向 L，可以先抽一个朝向眼睛的微表面法线 H，再沿 H 反射。<code>ImportanceSampleVisibleGGX</code> 中的 Visible 表示这里关心从观察方向看得见的微表面。</p>
+<pre><code class="language-text">把 V 转到切线空间
+按粗糙度和切线空间 V 抽 H
+把 H 转回世界空间
+L = reflect(-V, H)
+记录方向，以及供后面估计射线覆盖范围的量
+</code></pre>
+<p>H 偏一点，反射方向往往偏得更多。只看一个平面内的情况，镜子转了 2°，反射方向能转 4°。追到十米外，这点差异已经能把命中位置横向推开约七十厘米。地板法线只有一点细纹，倒影里的远处窗框却能断成几段。</p>
+<p>读到 ConeAngle 时我还混过一次。Shader 在相应路径会拿采样的 PDF 倒数做带保护的角度尺度，后面用于估计追踪或缓存需要的细节。它有“方向越集中，覆盖越窄”的意义。不能把这个值直接当成以度为单位的物理半角，也别再拿它当一次额外亮度补偿。若要从微表面法线的概率密度精确换成反射方向的概率密度，还另有 1/(4|V·H|) 的换元，两者解决的问题不同。</p>
+<h3 id="lumen-reflections-s5">屏幕里能找到什么</h3>
+<p>在允许 Screen Trace 的配置下，Lumen 可以先把反射射线投到屏幕上，用场景深度检查沿途有没有可信的交点。利用分层深度，可以跳过大段没有交点的区域。</p>
+<p>这个办法有个讨巧之处。若屏幕上本来就画出了窗户，当前视角里细碎的窗花、贴花和材质变化也有机会出现在倒影里。但一旦射线走出屏幕，或要找的表面被前景遮住，这份深度就没法回答问题了。</p>
+<p>这时去看后续追踪的工作列表很有意思。前面已经解决的像素可以省下，剩余任务经过压缩，再交给场景追踪。抓帧里第二次 Dispatch 的数量少了，未必是丢了射线。</p>
+<h4>深度测试怎样从一条射线变成一次屏幕查找</h4>
+<p>把世界空间的线 P + tL 投影到屏幕，沿途能得到一系列 UV 和与投影相符的深度。深度缓冲只有朝相机最近的一层。射线在深度表面前方走时，尚未碰到这层。如果下一步突然落到后方，交点有可能在这两步之间。</p>
+<p>举个用线性视深度说明的例子。深度从近到远增大，以下数字只是演示，不要直接拿比较号套反向 Z 的设备深度。</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>横向经过的位置</th>
+<th align="right">射线深度</th>
+<th align="right">屏幕深度</th>
+<th>解释</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>a</td>
+<td align="right">3.0</td>
+<td align="right">5.0</td>
+<td>还在表面前方</td>
+</tr>
+<tr>
+<td>b</td>
+<td align="right">3.4</td>
+<td align="right">4.2</td>
+<td>仍在前方</td>
+</tr>
+<tr>
+<td>c</td>
+<td align="right">3.8</td>
+<td align="right">3.75</td>
+<td>有可能刚穿过表面</td>
+</tr>
+<tr>
+<td>d</td>
+<td align="right">4.2</td>
+<td align="right">1.2</td>
+<td>前景跳进来了，不能说打到了三米厚的板</td>
+</tr>
+</tbody></table></div>
+<p>若把“到达后面”直接当作命中，射线从桌子旁边经过，桌腿的颜色很容易被拖出一长条。实现需要结合厚度容差、连续性和进一步的检查来决定能否使用。把厚度一味调大，薄物体上的空洞可能少了，遮挡轮廓处的错色却会增加。</p>
+<p>HZB 把一块区域能不能跳过的问题先交给更粗的层级。在能确认这段射线位于整个区域前面时，直接走到这块的边界。遇到可能相交的块再回到细一级确认。省下来的主要是空白区里一步一个像素的检查。屏幕上到处是细栅栏，频繁上下层级，成本和面对一大块空墙会很不一样。</p>
+<h4>找相交位置和取颜色是两次判断</h4>
+<p>第一遍读到 <code>PrevSceneColorTexture</code>，我以为这里直接用了上一帧深度来找交点。沿着 <code>ReflectionTraceScreenTexturesCS</code> 再看就发现，找交点用的层次深度、检查历史能否使用时读的深度、取颜色用的 SceneColor，各有自己的时刻。</p>
+<p>普通使用历史颜色的路径里，当前屏幕交点要先找到它在上一帧的位置。相机变了，需要重投影。窗扇自己也移动了，还要看速度等信息。映射出去以后，旧坐标可能跑到视口之外，旧深度也可能显示那里当时被人物挡着。这时候即使这一帧找到交点，也不能直接把上一帧衣服的颜色抄过来。</p>
+<p>确认能用以后，还要把预曝光尺度换到当前帧。屏幕边缘的可靠性也会影响混入多少屏幕颜色。函数参数名有 Prev 不足以判定每个变体都绑定历史，要回去看 C++ 中的纹理来源和当前帧回退条件。尤其是切相机、刚进入场景的第一帧。</p>
+<p>想象铜片位置没变，只把背后一盏灯关掉。屏幕追踪找到的几何位置可以完全正确，可用的历史颜色还是亮的。如果把这条痕迹归到后面的时间降噪，关闭 Temporal 以后仍可能看见前面已经取进来的旧颜色。</p>
+<h3 id="lumen-reflections-s6">压缩的是哪些工作</h3>
+<p>假设当前有八条合法射线，编号 0 到 7。在屏幕上 0、2、3 已经有了可信结果，1 完全出屏，4 至 7 有不同程度的不确定性。先把它们简化成“完成”和“仍要追”两个状态。</p>
+<pre><code class="language-text">原下标             0 1 2 3 4 5 6 7
+仍需处理            0 1 0 0 1 1 1 1
+排他前缀和          0 0 1 1 1 2 3 4
+写入压紧列表        [1, 4, 5, 6, 7]
+</code></pre>
+<p>编号 5 的前面已有 2 个有效位置，于是把“原下标 5”写到槽 2。后面的线程从槽 2 恢复原下标，再去原位置取射线数据、写回结果。若线程组里有 64 个线程，这五项也可能表现为一个组。不要把 GroupCount 当成样本数。</p>
+<p><code>ReflectionCompactTracesCS</code> 有不同的实现选择，上表只演示压紧的意义。具体还会看追踪距离、工作类型和已有结果。一路跟到 <code>SetupCompactedTracesIndirectArgsCS</code>，可以分清存着“还有多少事”的参数缓冲，和存着“是哪几个位置”的列表。</p>
+<h3 id="lumen-reflections-s7">从深度图换到场景</h3>
+<p>软件追踪用距离场。假设查询点离最近的表面约 20 厘米，就可以沿射线向前走一段，再查下一次。距离场有限的体素分辨率、变换和步进误差，会让薄墙和狭缝尤其难处理。</p>
+<p>细节追踪可以在近处查单个网格的 Mesh SDF，再用覆盖范围更大的 Global Distance Field 处理较远的部分。全局追踪配置会省去一部分细节查询。硬件路径则可以查询加速结构里的三角形，适合需要更准确几何或动态网格的场合。</p>
+<p>做笔记时我曾把这些名字连成一条很长的流水线。这样画会让人以为同一条射线要把所有软件路径跑完，再跑一次硬件光追。实际读代码时先看软件和硬件路径的选择条件，图就短多了。</p>
+<h4>软件路径怎样从“离墙有多远”走到“哪块墙”</h4>
+<p>在理想的有符号距离场里，一个室外点读到正距离 d，以它为球心、半径 d 的球里面没有表面。沿任何单位方向走不超过 d，理论上都不会越过最近的表面。把射线写成 P + tL，每次按当前位置的距离更新 t，就是球面追踪的直觉。</p>
+<p>设射线斜着靠近一面平墙，单位方向在法线方向上的投影大小为 0.5。出发时垂直距离为 1 米，几何上要沿射线走 2 米。若每次就走查询到的距离，过程是这样的。</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th align="right">当前位置的 t</th>
+<th align="right">到平面的距离</th>
+<th align="right">下一次 t</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="right">0</td>
+<td align="right">1</td>
+<td align="right">1</td>
+</tr>
+<tr>
+<td align="right">1</td>
+<td align="right">0.5</td>
+<td align="right">1.5</td>
+</tr>
+<tr>
+<td align="right">1.5</td>
+<td align="right">0.25</td>
+<td align="right">1.75</td>
+</tr>
+<tr>
+<td align="right">1.75</td>
+<td align="right">0.125</td>
+<td align="right">1.875</td>
+</tr>
+</tbody></table></div>
+<p>越贴着墙走，靠近得越慢。实际不能等距离恰好为零才接受，得有命中容差、最小步长、最大距离和步数限制。真实纹理还经过离散化与插值。铜片要是比一个体素还薄，最开始那句“球里什么都没有”已经未必严格成立。</p>
+<p>在更新列表里查 <code>ReflectionTraceMeshSDFsCS</code>。近处候选网格有自己的局部距离场，先要把射线和对象范围对起来，变到合适的坐标系，再沿有效区间走。一个近处网格前面是空的，不能就此把后面所有对象判空。把离得最近的有效表面和相应的光照表示关联起来，才能继续取色。</p>
+<p>到了 <code>ReflectionTraceVoxelsCS</code> 所在的一段，看的是覆盖更大空间的表示。Global Distance Field 把许多对象合起来，利于长距离查询，却更难保留单个窗格的细线。去掉细节追踪与增加远处覆盖距离，是两种不同的取舍。前者很可能直接影响窗框，后者才有机会让原本超出范围的建筑出现。</p>
+<p>命中以后，距离场本身并没有花纹颜色。拿一张灰度距离图再采十遍，也采不出铜的高光。表面数据从哪儿来，可以接着看<a href="../surface-cache/">第一篇的页表和图集</a>。</p>
+<h4>为什么我在距离场一段又见到了采屏幕颜色</h4>
+<p>原笔记里把这里写成了“两次 SSR”。后来我给两次操作各写了一个参数列表。</p>
+<pre><code class="language-text">A   已知起点、方向、最大距离
+    想沿途找出一个屏幕空间交点
+
+B   场景追踪已经给了一个候选位置
+    想知道这个位置能不能借到屏幕上的颜色
+</code></pre>
+<p>第二种情况下可以把三维交点投回屏幕，看 UV 是否有效、投影深度和屏幕上那层物体是否相符、表面朝向和历史是否可信。如果背后的外墙刚好投到近处书柜上，直接采这个坐标就是给外墙刷上书柜的颜色。比对深度的意义正在这里。</p>
+<p>具体是否借色要看分支和允许条件。不能只数出现了几次 <code>SampleScreenColor</code> 就推断有几次从 P 走到屏幕边界的追踪。还得看位置是谁求出来的。用不到这一份颜色时，交点仍然可能从表面光照得到有效信息。失配、射程用完、真正朝向天空的情况，也要分别看缓存插值与环境回退。</p>
+<h4>硬件路径从哪儿岔开</h4>
+<p>回到 <code>TraceReflections</code> 里决定追踪后端的位置。硬件路径也能沿用前面的屏幕结果。进入 <code>LumenReflectionHardwareRayTracing.cpp</code> 后，关心的是剩下的射线分几类、每类用哪个管线、需要什么命中信息。普通查询和需要求完整材质的查询，调度和数据量都不同。</p>
+<p>从 P 往窗外看，铜片离地板两米，远处房屋离地板几百米。附近加速结构没有收录的对象，要不要继续查更远的表示，受远场设置、当前有效距离和场景构建影响。把 TLAS 调试视图里看得到的东西当成最终一定能贡献的对象也不够。实例掩码、射线区间、面剔除和材质裁剪仍可能改变结果。</p>
+<p>因此从软件切到硬件，首先改变了“用什么表示去求交”。若两边都从同一个照明缓存取后续颜色，换硬件也许能让窗框轮廓变准，却不一定让铜片高光回来。</p>
+<h3 id="lumen-reflections-s8">同一个交点，两种取色办法</h3>
+<p>假定两种方法都找到了窗框上同一个黄铜钉。Surface Cache 能提供缓存的表面照明。可我从地板朝钉子看过去，想看到的还有这个方向上的高光。</p>
+<p>启用适用的硬件反射 Hit Lighting 路径，可以在命中处求材质和光照，方向相关的细节有机会恢复。它仍可能利用缓存提供间接项，具体取决于实现和设置。命中着色的开销也要单独看。</p>
+<p>我会固定机位做两组对照。</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>改动</th>
+<th>我想排查的现象</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>关闭反射的屏幕追踪</td>
+<td>原先随屏幕边界跳变的区域，是否一直呈现场景追踪的结果</td>
+</tr>
+<tr>
+<td>保持硬件求交，切换反射光照模式</td>
+<td>轮廓没变时，黄铜高光和窗框亮度有没有变化</td>
+</tr>
+</tbody></table></div>
+<p>如果窗框整个没了，我会先看它有没有进入追踪场景。若轮廓一直在，高光随模式消失，再去查命中处的材质和光照。两种问题在最终画面里都可能被一句“反射黑了”带过。</p>
+<h4>两次派发就等于打了两次反射吗</h4>
+<p><code>LumenReflectionHardwareRayTracing.usf</code> 里能看到 <code>TraceBookmark</code>，旁边又有默认追踪和 Hit Lighting 的相关代码。我最初把第二次追踪理解成从窗框再反弹一次。若真是那样，新射线应当从窗框附近出发，方向要根据窗框的法线重新决定。</p>
+<p>有一类两阶段方案做的是另一件事。第一轮用较少的信息把容易解决的结果写掉，留下需要进一步材质求值的记录。第二轮把这些记录集中送去更贵的处理。若具体路径支持保存和恢复遍历信息，bookmark 可以帮助后面继续工作。它在这类实现里是供追踪过程使用的状态，不能把两个整数当成最终材质颜色，也不能假定每个后端都一定避免了再次遍历。</p>
+<p>要分辨是哪一种情况，我会比较两次工作对应的屏幕坐标、起点和着色目标。若还在解决同一个地板像素朝窗框看到的第一处表面，只是这次要求更完整的材质，就没有凭空多一次镜面反弹。源码里还有单次命中着色相关的选择，抓帧时不一定能看到两个独立的大事件。</p>
+<h3 id="lumen-reflections-s9">Resolve 为何要把邻居的交点再算一次</h3>
+<p>到目前为止，我有一张查到的辐亮度图和相应的命中信息。假如只对 RGB 做双线性插值，四个颜色分别来自铜片、天空、木窗框和桌腿。它们在低分图上挨得很近，反映到同一块地砖上却未必合适。</p>
+<p>打开 <code>LumenReflectionResolve.usf</code>。顺着一个邻居看，已知邻居的起点 Pᵢ、方向 Lᵢ 和距离 tᵢ。先按它的那条线恢复命中的位置 Qᵢ，再从当前 P 看回去。</p>
+<div class="equation"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><msub><mi>Q</mi><mi>i</mi></msub><mo>=</mo><msub><mi>P</mi><mi>i</mi></msub><mo>+</mo><msub><mi>t</mi><mi>i</mi></msub><msub><mi>L</mi><mi>i</mi></msub><mo separator="true">,</mo><mspace width="2em"/><msubsup><mi>L</mi><mi>i</mi><mo mathvariant="normal" lspace="0em" rspace="0em">′</mo></msubsup><mo>=</mo><mfrac><mrow><msub><mi>Q</mi><mi>i</mi></msub><mo>−</mo><mi>P</mi></mrow><mrow><mi mathvariant="normal">∥</mi><msub><mi>Q</mi><mi>i</mi></msub><mo>−</mo><mi>P</mi><mi mathvariant="normal">∥</mi></mrow></mfrac><mi mathvariant="normal">.</mi></mrow><annotation encoding="application/x-tex">Q_i=P_i+t_i L_i,\qquad
+L&#x27;_i=\frac{Q_i-P}{\|Q_i-P\|}.</annotation></semantics></math></span></div>
+<p>这一步能用一个俯视图解释。地面上两个点左右相差十厘米。如果窗框在前方十米，两点看向它的夹角差约 0.57°。把窗框换成前方二十厘米的椅腿，夹角差变成约 26.6°。把邻居方向原封不动搬过来，错误对近处特别明显。</p>
+<p>现在我有了 L′，可以问它落不落在当前像素的高光波瓣里。看 <code>GetSampleWeight</code> 的参数，它还要读射线 PDF、切线基、视线和粗糙度相关量。允许各向异性时，沿着拉丝方向的邻居和横着的邻居也会有不同权重。把这一步简化到只保留权重的作用，可以写成</p>
+<div class="equation"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><mi>C</mi><mo stretchy="false">(</mo><mi>P</mi><mo stretchy="false">)</mo><mo>≃</mo><mfrac><mrow><munder><mo>∑</mo><mi>i</mi></munder><msub><mi>w</mi><mi>i</mi></msub><msub><mi>C</mi><mi>i</mi></msub></mrow><mrow><munder><mo>∑</mo><mi>i</mi></munder><msub><mi>w</mi><mi>i</mi></msub></mrow></mfrac><mi mathvariant="normal">.</mi></mrow><annotation encoding="application/x-tex">C(P)\simeq \frac{\sum_i w_i C_i}{\sum_i w_i}.</annotation></semantics></math></span></div>
+<p>这个式子只用来说明怎样混合有效结果。实际代码还会处理中心、邻居、覆盖不一致时的备用样本和滤波颜色空间。权重和接近零时不能无条件相除。</p>
+<p>举个灰度例子。假设中心是木头，亮度 1，权重 1。旁边铜片亮度 20，换到当前方向后权重只剩 0.02。等权平均是 10.5，重建后约为 (1+0.4)/1.02 = 1.37。哪怕只错收一点高亮，对最终图影响也很大。碰上太阳或窗外天空，亮点会更明显。</p>
+<h4>为什么已经按 BRDF 检查了，还会有穿帮</h4>
+<p>Qᵢ 是从 Pᵢ 看见的。从 P 连到 Qᵢ 的线段上，完全可能多了一条细椅腿。恢复方向并计算波瓣的值，并没有自动查询新线段的可见性。为了给每个邻居再做一次精确求交，成本又会回去。于是深度、法线、距离、材质层和几何有效性这些便宜的信息，往往决定了边界能保留得多好。</p>
+<p>追踪分辨率等于主画面时，也别看到 Resolve 就以为设置没生效。有些配置仍会重建周围的样本，有些主要整理中心值、命中距离和有效性。最直接的证据是对比输入输出尺寸、事件参数和实际启用的重建分支。</p>
+<h3 id="lumen-reflections-s10">时间滤波要跟地板走，还是跟窗户走</h3>
+<p>这是我觉得反射和漫反射最不一样的地方。想象一面平整的落地镜，镜子固定，镜框也固定。人向右走，镜子上的一块污渍和镜中远处那扇窗，不会在视野里按同样的速度走。</p>
+<p>画一条剖面线，镜子在 z = 0，相机离镜面 1 米，窗户在镜子前方 3 米。把窗户沿镜面翻到 z = −3，就得到一个虚像。相机从横坐标 0 移到 0.4，窗户的虚像仍在横坐标 0。连接眼睛和虚像，和镜面相交的位置从 0 移到了 0.3。<strong>同一扇窗的倒影已经落到另一块镜面上。</strong> 若总是找回镜面上原来那一点，窗框就会拖着上一次的位置。</p>
+<div class="demo" data-lab="mirror"></div>
+<p>这是平面镜的精确几何例子。真实地板有微表面和凹凸法线，不能直接把整个房间翻过去。<code>LumenReflectionDenoiserTemporal.usf</code> 里会根据粗糙度得到 <code>GetSpecularDominantDirFactor</code>。普通不透明分支中，因子达到相应阈值时先尝试与反射命中相关的历史位置。若这份历史不成立，再尝试接收表面的位置。这个版本的判断可以在 0.5 那一行找到。这里的 0.5 是方向因子的阈值，和前面的材质粗糙度上限是两回事。</p>
+<p>反射命中距离在这里又派上了用场。屏幕上两个像素的地板深度相近，反射出去一个打到身前的木桌，一个打到十米外的窗户，需要的历史坐标不应完全一样。这里的重投影使用实现里的深度近似，别把平面镜示意图当成对任意曲面的解析解。</p>
+<h4>历史取到四个位置还要逐个验</h4>
+<p>一个浮点历史坐标一般落在四个纹素之间。若只让硬件双线性过滤，四个颜色已经混成一个，之后才发现左上角属于栏杆，就没办法把那份颜色单独拿走了。保留各自的权重，可以把不合格的项置零，再除以剩余的权重和。</p>
+<p>假设双线性权重是 (0.42, 0.18, 0.28, 0.12)，前两点是镜面，后两点刚刚露出的人物。舍掉后两点，剩下 0.42 和 0.18，总和是 0.6。归一化后是 0.7 和 0.3。若没做这次除法，遮挡边界附近会平白暗四成。若四个都无效，应改用新的信息，不能硬凑一个黑历史。</p>
+<p>对勉强落在当前表面上的历史，还要看它是否与当前局部颜色相容。把上一帧的强烈窗光不断混进新出现的暗墙，会有亮痕。把变化阈值收得太紧，粗糙表面本来就只有很少的方向样本，历史又会被频繁踢出去，表现成爬动的颗粒。</p>
+<h4>为什么第四个通道要乘两次曝光比例</h4>
+<p>顺着 <code>SpecularAndSecondMoment</code> 看，前三个分量是颜色，另一个量跟亮度平方有关。它为后续估计波动提供信息。设两次明度是 2 和 6，平均为 4，二阶原点矩为 (4+36)/2 = 20。方差为 20 − 4² = 4。</p>
+<p>若曝光单位变成两倍，明度变成 4 和 12，平均 8，二阶矩 80，方差 16。假如把整张 float4 都乘 2，二阶矩却只到 40，减去 64 得到了一个负数。这正是为什么历史 RGB 乘预曝光校正，平方项还要乘校正的平方。后面即便把负方差保护成零，统计信息也已经被破坏了。</p>
+<h3 id="lumen-reflections-s11">还有一遍空间滤波</h3>
+<p>在 <code>LumenReflectionDenoiserSpatial.usf</code> 里读到的是已经重建、可能还积累过历史的高光信号。这里要解决的问题变成“当前的估计还剩多少噪声，附近有没有足够相似的结果能一起用”。和 Resolve 里从命中点反推出射方向那一步分开看。</p>
+<p>把三个点排在一起。A 和 B 属于同一块粗糙木板，C 是紧挨着的金属桌脚。A 很亮，B 很暗，C 也很亮。只看亮度会错把 C 当成好邻居。只看法线，两块平行但不在同一平面的木板也可能混在一起。滤波要在空间距离、表面是否连贯、亮度差相对局部波动有多大之间折中。锐利而稳定的细线特别怕邻域过宽，刚显露、没什么历史的区域又特别怕邻域太小。</p>
+<p>实际查图我会先关掉最后一遍空间处理，保留 Resolve 和时间结果。若铜片在这个阶段仍是一块位置准确的亮点，打开空间处理后才糊到木头上，去调射线距离显然绕远了。</p>
+<h3 id="lumen-reflections-s12">回到那一帧，我准备怎样验证</h3>
+<p>选三个时间点。第一张窗框全在屏幕里，第二张铜片刚好碰到上边缘，第三张它已经完全离开。把地板上的目标位置记成世界坐标，转动镜头后重新找它，别一直盯着屏幕正中间。每次只改一项，若影响历史，就让相机停稳以后再读。</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>现象</th>
+<th>先截哪一步</th>
+<th>再怎么缩小范围</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>四帧有规律地换亮暗</td>
+<td>GenerateRays 的位置、方向、有效性</td>
+<td>对照追踪降采样相位，检查分块内是否跨表面</td>
+</tr>
+<tr>
+<td>铜片到屏幕边缘时换了颜色</td>
+<td>TraceScreen 之后和场景追踪之后</td>
+<td>比较两条路径各自写出的辐亮度和命中距离</td>
+</tr>
+<tr>
+<td>铜片轮廓还在，金属高光消失</td>
+<td>硬件追踪结果与命中着色结果</td>
+<td>核对缓存取光、命中光照和材质方向</td>
+</tr>
+<tr>
+<td>原始命中稳定，周围多了一条亮线</td>
+<td>Resolve 的中心与邻居</td>
+<td>看新方向的重建权重和表面筛选</td>
+</tr>
+<tr>
+<td>只有动相机才拖尾</td>
+<td>Resolve 之后与时间累积之后</td>
+<td>同时确认屏幕颜色的帧来源和反射重投影位置</td>
+</tr>
+</tbody></table></div>
+<p>下面是我用来找开关的名字。先查当前值和帮助，再临时改一个。不同工程的可扩展性设置、后处理覆盖和编译支持会影响实际选择，最后以抓到的 Pass 为准。</p>
+<pre><code class="language-text">r.Lumen.Reflections.ScreenTraces
+r.Lumen.Reflections.DownsampleFactor
+r.Lumen.Reflections.MaxRoughnessToTrace
+r.Lumen.Reflections.Temporal
+r.Lumen.Reflections.BilateralFilter
+</code></pre>
+<p>现在再看最开始的问题。窗户移出屏幕，真正变化的是屏幕这份资料不再足够。光线还可以打到窗框，窗框的颜色却可能换了来源。甚至在这一帧命中、取色都正确的情况下，最后交到眼睛里的窗框还要经过邻居重建和历史判断。看清哪一步第一次发生变化，比一口气把所有质量选项拉到最高有意思得多。</p>
+<h3 id="lumen-reflections-s13">延伸阅读</h3>
+<ul>
+<li><a href="https://dev.epicgames.com/documentation/en-us/unreal-engine/lumen-technical-details-in-unreal-engine?application_version=5.7">Epic · Lumen 的追踪方法与限制</a></li>
+<li><a href="https://dev.epicgames.com/documentation/en-us/unreal-engine/hardware-ray-tracing-in-unreal-engine">Epic · Ray Lighting Mode</a></li>
+</ul>
+</section>
+        <div class="neighbors"><a href="../series-ray-tracing/" rel="prev"><small>← 上一篇</small>UE5 Ray Tracing</a><a href="../series-nvrtx/" rel="next"><small>下一篇 →</small>UE 与 NVIDIA 光线追踪</a></div>
+      </article>
+    </div>
+  </main>
+  <footer><a href="../../#articles">← 全部学习笔记</a><a href="#top">回到顶部 ↑</a></footer>
+</body>
+</html>

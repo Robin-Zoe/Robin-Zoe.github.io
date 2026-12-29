@@ -1,0 +1,756 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex,follow">
+  <title>UE5 Ray Tracing学习笔记 · 系列连读 · Zoe</title>
+  <meta name="description" content="从地板上一条反射线出发，沿着场景实例找到命中记录，再把这条线改成只问遮挡的阴影射线。">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="UE5 Ray Tracing学习笔记 · 系列连读">
+  <meta property="og:description" content="从地板上一条反射线出发，沿着场景实例找到命中记录，再把这条线改成只问遮挡的阴影射线。">
+  <link rel="canonical" href="https://robin-zoe.github.io/notes/series-ray-tracing/">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2040%2040%22%20fill%3D%22none%22%3E%0A%20%20%3Cg%20stroke%3D%22%23bb522e%22%20stroke-linejoin%3D%22round%22%20stroke-linecap%3D%22round%22%20stroke-width%3D%222.2%22%3E%0A%20%20%20%20%3Cpath%20d%3D%22m20%202%2017%2010-17%2010L3%2012Z%22%20fill%3D%22%23bb522e%22%20fill-opacity%3D%22.09%22%2F%3E%0A%20%20%20%20%3Cpath%20d%3D%22m3%2020%2017%2010%2017-10M3%2028l17%2010%2017-10%22%2F%3E%0A%20%20%20%20%3Cpath%20d%3D%22M20%202v20m-8.5-5%2017-10%22%2F%3E%0A%20%20%3C%2Fg%3E%0A%3C%2Fsvg%3E%0A">
+  <script>try{if(localStorage.getItem('zoe-skin')==='dark')document.documentElement.dataset.skin='dark'}catch{}</script>
+  <link rel="stylesheet" href="../reader.css?v=2">
+  <script src="../reader.js?v=2" defer></script>
+</head>
+<body>
+  <header><a class="brand" href="../../" aria-label="Zoe 主页"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" fill="none">
+  <g stroke="#bb522e" stroke-linejoin="round" stroke-linecap="round" stroke-width="2.2">
+    <path d="m20 2 17 10-17 10L3 12Z" fill="#bb522e" fill-opacity=".09"/>
+    <path d="m3 20 17 10 17-10M3 28l17 10 17-10"/>
+    <path d="M20 2v20m-8.5-5 17-10"/>
+  </g>
+</svg>
+Zoe</a>
+    <a href="../../#articles">学习笔记</a><button id="skin" type="button">深色模式</button></header>
+  <main>
+    <div class="hero">
+      <div><div class="byline">Zoe <span>/</span> <time datetime="2025-07-12">2025.07.12</time> — 2025.10.18</div>
+        <h1><span>学习笔记　/　系列连读　·　4 篇</span>UE5 Ray Tracing</h1></div>
+      <svg viewBox="0 0 300 200" aria-hidden="true" stroke="currentColor" stroke-width="1.2" fill="none" stroke-linejoin="round">
+    <pattern id="dots-0" width="12" height="12" patternUnits="userSpaceOnUse"><circle cx="6" cy="6" r=".7" stroke="none" fill="currentColor" opacity=".22"/></pattern>
+    <rect width="300" height="200" rx="9" fill="url(#dots-0)"/>
+    <path d="M1 12V1H12M288 1H299V12M1 188V199H12M288 199H299V188" opacity=".38"/>
+    <path d="M35 143 148 90 277 133 156 186Z" fill="var(--wash)"/>
+   <path d="M76 129 112 108 148 123 111 145Z M76 129V69L112 48 148 63V123 M76 69 111 85 148 63M111 85V145 M112 48V108" stroke-dasharray="4 4"/>
+   <path d="M80 126 112 55 139 122Z" fill="var(--accent)" fill-opacity=".13"/><path d="M80 126 112 110 139 122M112 110V55"/>
+   <circle cx="204" cy="100" r="40" fill="var(--paper)"/>
+   <ellipse cx="204" cy="100" rx="40" ry="14"/><ellipse cx="204" cy="100" rx="18" ry="40"/>
+   <path d="M34 46 108 93 166 88 267 33" stroke="var(--accent)" stroke-width="1.9"/><path d="m257 33 10 0-5 9" stroke="var(--accent)" stroke-width="1.9"/>
+   <circle cx="34" cy="46" r="3.4" fill="var(--accent)" stroke="none"/><circle cx="108" cy="93" r="3.4" fill="var(--accent)" stroke="none"/><circle cx="166" cy="88" r="3.4" fill="var(--accent)" stroke="none"/></svg>
+    </div>
+    <div class="layout">
+      <aside>
+        <button id="tocSwitch" type="button" aria-expanded="false" aria-controls="toc">全系列目录<span aria-hidden="true">＋</span></button>
+        <nav id="toc" aria-label="本文目录"><span>全系列目录</span><a href="#first-ray">01　从地板上的一个像素发射射线</a><a href="#acceleration">02　一把椅子要建几份 BLAS</a><a href="#hit-groups">03　SBT 怎么找到命中点的材质</a><a href="#shadow-rays">04　阴影射线为什么可以提前停</a></nav>
+      </aside>
+      <article><p>从地板上一条反射线出发，沿着场景实例找到命中记录，再把这条线改成只问遮挡的阴影射线。</p><section class="chapter"><h2 id="first-ray">从地板上的一个像素发射射线</h2>
+      <div class="chapter-meta"><a href="../first-ray/">2025.07.12　单篇阅读 ↗</a></div>
+      <details class="local-toc"><summary>本篇目录</summary><a href="#first-ray-s1">把这个像素放回房间里</a><a href="#first-ray-s2">从调度编号到深度图，中间差了半个像素</a><a href="#first-ray-s3">DeviceZ 到底是几米</a><a href="#first-ray-s4">为什么推完矩阵还要除一次 w</a><a href="#first-ray-s5">拿纸算一次 reflect</a><a href="#first-ray-s6">给窗户算一次真正的交点</a><a href="#first-ray-s7">写一个能用颜色回答问题的 RayGen</a><a href="#first-ray-s8">发出去以后，先把颜色放一放</a><a href="#first-ray-s9">这些函数到底由谁调用</a><a href="#first-ray-s10">在 UE 的一帧里找这张图</a><a href="#first-ray-s11">延伸阅读</a></details>
+      <p>我想在地板上画一扇窗户的倒影。相机朝下，窗户已经出了画面，屏幕上连窗框都找不到。手里有一张深度图，还有一张法线图，第一条射线该从哪里出发？</p>
+<p>刚开始看 DXR 的例子，很容易顺手就把相机位置填给 <code>Origin</code>。例子里要画整张图，从相机出发当然对。可地板已经被光栅化画过一次了。我想知道的是，<strong>视线在地板上反弹以后，最先会碰到什么？</strong></p>
+<p>我给这次练习定了个很小的目标。先让窗户在地板上显出一个绿色方块，玻璃、光源、粗糙度全不管。方块位置对了，再看它该是什么颜色。这样做的好处是第一张图错了也知道该查哪一半。</p>
+<p>把房间俯视图换成侧视图，画两条线。前一条从眼睛到地板，已经在画深度时算过一次。后一条从地板到窗户，才是这次想补的工作。后面看到“第一条射线”和“第一次反弹”这两种说法，我都回到这张图上标起点。</p>
+<pre><code class="language-text"> 高度
+   3 |                         W 窗户
+   2 | C 眼睛                 /
+   1 |      \              /
+   0 |-----------P------------------ 地板
+     + 0         2             5    水平
+</code></pre>
+<p>这里先按平面镜算，光滑地板的几何法线和着色法线也暂时取成一样。先把反射路径算确定，后面每加一项就有一组结果能拿回来对照。</p>
+<h3 id="first-ray-s1">把这个像素放回房间里</h3>
+<p>设相机在 C，地板上的点是 P。深度缓冲告诉我沿着这个像素看出去，最前面的表面落在哪里。用像素中心的屏幕坐标、设备深度和对应的逆变换，就能还原 P。</p>
+<p>这里最容易出错的地方是“对应”两个字。举个例子，如果深度是用有抖动的投影画出来的，反投影却用了去掉抖动的逆矩阵，前后两次运算就对不上了。相机不动，反推出的位置也可能随采样相位变化。</p>
+<p>下面只写数学步骤。假设 UV 相对当前视口，原点在左上，深度和这套 D3D 投影使用相同的约定。</p>
+<pre><code class="language-hlsl">float2 ndc = float2(2 * uv.x - 1, 1 - 2 * uv.y);
+float4 p = mul(float4(ndc, deviceZ, 1), clipToWorld);
+float3 P = p.xyz / p.w;
+</code></pre>
+<p>UE 里还经常会读到 <code>TranslatedWorld</code>。如果 P 已经是平移过的世界坐标，C 也要放到同一套坐标里。实际用哪套空间发射射线，还得看建立当前光追场景时实例用了什么平移量。</p>
+<h3 id="first-ray-s2">从调度编号到深度图，中间差了半个像素</h3>
+<p>为了看得清，我用 8 × 4 的小画面。左上是第 (0,0) 个像素。假设现在轮到了编号 (5,1) 的 RayGen 调用，一次调用负责一个全分辨率像素。它负责的区域是横坐标 [5,6)、纵坐标 [1,2)，按中心来算，代表点在 (5.5,1.5)。</p>
+<div class="equation"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><mi>u</mi><mi>v</mi><mo>=</mo><mrow><mo fence="true">(</mo><mfrac><mn>5.5</mn><mn>8</mn></mfrac><mo separator="true">,</mo><mfrac><mn>1.5</mn><mn>4</mn></mfrac><mo fence="true">)</mo></mrow><mo>=</mo><mo stretchy="false">(</mo><mn>0.6875</mn><mo separator="true">,</mo><mn>0.375</mn><mo stretchy="false">)</mo></mrow><annotation encoding="application/x-tex">uv=\left(\frac{5.5}{8},\frac{1.5}{4}\right)=(0.6875,0.375)</annotation></semantics></math></span></div>
+<p>转到上面代码采用的 NDC 约定，就是 (0.375,0.25)。如果我直接把 5 和 1 除以宽高，得到 (0.25,0.5)。去掉的那个 0.5 在小图上看得很明显。换成大图它仍然是半个像素，足够让一根窗棂在倒影里错到旁边去。</p>
+<p>有时深度图比这次视口大。假设图有 16 × 8，视口左上角在 (4,2)。给 Texture.Load 的整数地址是 (9,3)，给整张图的采样坐标是 (9.5/16,3.5/8)。反投影时的 NDC 还是用视口内的位置去算。看到代码里同时传 BufferSize、ViewSize 和 ViewRectMin，我才意识到直接拿 DispatchRaysDimensions 当整张纹理大小，碰到分屏或者留有边界的视图就不好使了。</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>量</th>
+<th>这次取值</th>
+<th>拿去做什么</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>DispatchRaysIndex.xy</td>
+<td>5,1</td>
+<td>这次负责哪里</td>
+</tr>
+<tr>
+<td>像素在深度图中的地址</td>
+<td>9,3</td>
+<td>整数读深度</td>
+</tr>
+<tr>
+<td>视口 UV</td>
+<td>0.6875,0.375</td>
+<td>还原投影方向</td>
+</tr>
+<tr>
+<td>缓冲区 UV</td>
+<td>0.59375,0.4375</td>
+<td>用采样器读整图</td>
+</tr>
+</tbody></table></div>
+<h3 id="first-ray-s3">DeviceZ 到底是几米</h3>
+<p>如果现在读出 0.025，我能不能把相机前方的单位向量直接乘以 0.025？把投影缩到最简单的情形就知道了。下面单独用相机空间举例，规定前方为正 Z，无偏心、垂直视角 90°、宽高比 2，近面 n 取 0.1 米。用远面在无穷远的反向 Z 透视投影。</p>
+<div class="equation"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><msub><mi>x</mi><mrow><mi mathvariant="normal">n</mi><mi mathvariant="normal">d</mi><mi mathvariant="normal">c</mi></mrow></msub><mo>=</mo><mfrac><mi>X</mi><mrow><mn>2</mn><mi>Z</mi></mrow></mfrac><mo separator="true">,</mo><mspace width="2em"/><msub><mi>y</mi><mrow><mi mathvariant="normal">n</mi><mi mathvariant="normal">d</mi><mi mathvariant="normal">c</mi></mrow></msub><mo>=</mo><mfrac><mi>Y</mi><mi>Z</mi></mfrac><mo separator="true">,</mo><mspace width="2em"/><msub><mi>z</mi><mrow><mi mathvariant="normal">d</mi><mi mathvariant="normal">e</mi><mi mathvariant="normal">v</mi></mrow></msub><mo>=</mo><mfrac><mi>n</mi><mi>Z</mi></mfrac><mi mathvariant="normal">.</mi></mrow><annotation encoding="application/x-tex">x_{\rm ndc}=\frac{X}{2Z},\qquad y_{\rm ndc}=\frac{Y}{Z},\qquad z_{\rm dev}=\frac{n}{Z}.</annotation></semantics></math></span></div>
+<p>代回去，Z 是 4 米，X 是 3 米，Y 是 1 米。从眼睛到这个点实际走了 √26 米，大约 5.10 米。深度缓冲里的 0.025、沿相机前方的 4、沿视线的 5.10，三个数全不一样。把最后一个拿去乘未经归一化的方向 (0.75,0.25,1)，又会走得太远。</p>
+<p>我习惯顺手做一次逆向检查。把 (3,1,4) 投回去，得到 (0.375,0.25)，再换回像素中心确实是 (5.5,1.5)。如果连这个回环都对不上，先看矩阵左右乘、Y 翻转、视口偏移和深度约定。场景里的相交结构此时还没参与。</p>
+<p>这个例子的反向 Z 下，远处背景清成了 0，直接求 n/0 会得到无穷大。实际 Shader 对无效深度要先处理。有限远面、正交投影也不能沿用这个简单分式。平时在引擎里我会用本帧相应的逆矩阵和深度转换函数，上面的式子只用来验证量纲。</p>
+<h3 id="first-ray-s4">为什么推完矩阵还要除一次 w</h3>
+<p>透视投影丢给光栅器的是齐次坐标 Xc、Yc、Zc、Wc。屏幕上拿回来的前三项已经除过 Wc。给这个结果补个 1，就像把整个四维向量一起除过 Wc。线性逆矩阵变换之后，缩放因子还在。</p>
+<div class="equation"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><msup><mi>M</mi><mrow><mo>−</mo><mn>1</mn></mrow></msup><mfrac><mrow><mi>M</mi><mo stretchy="false">(</mo><mi>X</mi><mo separator="true">,</mo><mi>Y</mi><mo separator="true">,</mo><mi>Z</mi><mo separator="true">,</mo><mn>1</mn><msup><mo stretchy="false">)</mo><mi>T</mi></msup></mrow><msub><mi>W</mi><mi>c</mi></msub></mfrac><mo>=</mo><mfrac><mrow><mo stretchy="false">(</mo><mi>X</mi><mo separator="true">,</mo><mi>Y</mi><mo separator="true">,</mo><mi>Z</mi><mo separator="true">,</mo><mn>1</mn><msup><mo stretchy="false">)</mo><mi>T</mi></msup></mrow><msub><mi>W</mi><mi>c</mi></msub></mfrac><mi mathvariant="normal">.</mi></mrow><annotation encoding="application/x-tex">M^{-1}\frac{M(X,Y,Z,1)^T}{W_c}
+=\frac{(X,Y,Z,1)^T}{W_c}.</annotation></semantics></math></span></div>
+<p>这是按列向量记的数学式。上面 HLSL 用行向量乘，与传入的矩阵约定配套即可。现在结果的 w 等于 1/Wc，再用 xyz 除以它，位置才真正回来。拿 4 米那个例子，除法前是 (0.75,0.25,1,0.25)，除法后才是 (3,1,4)。漏了这一步，远近不同又在同一条视线上的点很容易全挤到一起。</p>
+<p>回头看时序抖动。假设本帧的投影给 x 额外加了 δ，反推 X 时应该是 2Z(x−δ)。少减这一下，误差就是 2Zδ。相机固定不动，只要 δ 换了符号，地面上的射线起点也跟着换。还有一种情况，矩阵前后完全一致，采样光线本身却因为抖动命中了相邻的表面，这时重建出的两个点确实不同。把这两种现象区分开，才能判断该修矩阵配对，还是得处理采样稳定性。</p>
+<h3 id="first-ray-s5">拿纸算一次 reflect</h3>
+<p>把房间简化到二维。相机在 (0, 2)，地板上的点在 (2, 0)，法线 N 朝上。从相机指向地板的单位向量 I 是 (1, −1) 除以 √2。</p>
+<div class="equation"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><mi>R</mi><mo>=</mo><mi>I</mi><mo>−</mo><mn>2</mn><mo stretchy="false">(</mo><mi>I</mi><mo>⋅</mo><mi>N</mi><mo stretchy="false">)</mo><mi>N</mi></mrow><annotation encoding="application/x-tex">R = I - 2 (I \cdot N)N</annotation></semantics></math></span></div>
+<p>反射后水平分量没变，竖直分量翻了个符号。沿 R 再走到 x = 5，正好经过 (5, 3)。把一扇窗户放在这个位置，就能在 P 看到它。</p>
+<p>这里我特意写了向量的起点和终点。很多光照代码把 <code>V</code> 定义成表面指向眼睛的方向。照着写 <code>reflect(V, N)</code>，光线一头就扎进了地板，应该传 <code>-V</code>。</p>
+<h3 id="first-ray-s6">给窗户算一次真正的交点</h3>
+<p>前面把纵向切面里的坐标写成 (水平,高度)。现在补回一个横向维度，取 P=(2,0,0)，R=(1,0,1)/√2，窗户在 x=5 平面。射线上的点是 X(t)=P+tR。先解 x 分量，得 t=3√2。再代入另两个分量，交点是 (5,0,3)。</p>
+<p>无限大的墙碰到了，接下来得问它有没有落到窗玻璃内。给玻璃的一个三角形取三个顶点。</p>
+<pre><code class="language-text">A = (5, -1, 2)
+B = (5,  3, 2)
+C = (5, -1, 6)
+</code></pre>
+<p>设交点沿 AB 走 u，沿 AC 走 v。B−A=(0,4,0)，C−A=(0,0,4)。从 A 到交点正好在 y、z 上各走了 1，因此 u、v 各等于 1/4，留给 A 的权重是 1/2。三项都非负，点确实在这个三角形里。</p>
+<p>一般情况下平面会斜着放，可以直接解三个未知数。</p>
+<div class="equation"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><mi>P</mi><mo>+</mo><mi>t</mi><mi>R</mi><mo>=</mo><mi>A</mi><mo>+</mo><mi>u</mi><mo stretchy="false">(</mo><mi>B</mi><mo>−</mo><mi>A</mi><mo stretchy="false">)</mo><mo>+</mo><mi>v</mi><mo stretchy="false">(</mo><mi>C</mi><mo>−</mo><mi>A</mi><mo stretchy="false">)</mo><mi mathvariant="normal">.</mi></mrow><annotation encoding="application/x-tex">P+tR=A+u(B-A)+v(C-A).</annotation></semantics></math></span></div>
+<p>把含未知数的量移到一边，就得到以 −R、B−A、C−A 为列的 3 × 3 方程。手写相交测试时，可以用叉积和点积来解，也就是常见的 Möller–Trumbore 方法。行列式接近零时要考虑平行或退化。得到解之后还要检查 u≥0、v≥0、u+v≤1 和 t 的范围。用硬件内置三角形时，这些交给遍历和相交单元。以后在命中程序里看到两个重心坐标，我就能把它们和这块玻璃对应起来。</p>
+<p>这里还有个很便宜的反证。把 <code>TMax</code> 改为 4，刚才的玻璃必定打不中，因为 3√2≈4.243。改为 5，又能打中。若结果恰好在 3 附近翻转，回去检查 R 有没有归一化。用 (1,0,1) 作方向也合法，只是这时 t 等于 3，距离仍是 4.243。</p>
+<div class="demo" data-lab="ray"></div>
+<h3 id="first-ray-s7">写一个能用颜色回答问题的 RayGen</h3>
+<p>我读第一份光追例子的时候，总想把所有 Shader 都填好再跑。其实只要求一张命中图，写在纸上的主体很短。下面用 DXR 风格的伪代码，省略资源声明、根签名和管线创建。假设只追内置不透明三角形，命中表每个 Geometry 恰好一个槽。</p>
+<pre><code class="language-hlsl">uint2 pixel = DispatchRaysIndex().xy;
+float3 P = Reconstruct(pixel);
+float3 N = normalize(DecodeNormal(pixel));
+float3 I = normalize(P - Camera);
+RayDesc ray;
+ray.Origin = P;
+ray.Direction = reflect(I, N);
+ray.TMin = minDistance;
+ray.TMax = maxDistance;
+
+Probe result;
+result.t = -2;
+TraceRay(Scene, RAY_FLAG_NONE, 0xff, 0, 1, 0, ray, result);
+Output[pixel] = DebugColor(result.t);
+</code></pre>
+<p>让 Miss 写 −1，Closest Hit 写 <code>RayTCurrent()</code>。输出时 −2 画紫色、−1 画蓝色、非负画绿色。把输出纹理预先清成黑色。如果只有黑色，我会去看派发范围和输出绑定。看到紫色，就去查载荷、记录和是否走了跳过命中着色的路径。整屏蓝色表示至少走到了 Miss。能看到绿色窗框以后，才开始换灰度检查 t。</p>
+<p><code>TraceRay</code> 当中那串数字后面会分开算。这里先记住 0xff 是实例筛选掩码，末尾的 0 选择 Miss 表的一条记录。要是把命中和未命中都写成零，背景、距离很近的自相交、根本没写输出就全混在一起了。</p>
+<h3 id="first-ray-s8">发出去以后，先把颜色放一放</h3>
+<p>我会先用一个很简单的输出检查结果。没打中就画背景色，打中了就把命中距离压到灰度里。这样转动相机时，能看到窗框和后墙的分界。要是这一步连窗框的轮廓都没有，改粗糙度和反射强度也解释不了它去了哪里。</p>
+<p>同一个 P 还能发出另外几种射线。</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>想知道什么</th>
+<th>方向和范围</th>
+<th>需要带回的结果</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>窗户倒影</td>
+<td>镜面方向，或按粗糙度采样</td>
+<td>沿该方向回来的光</td>
+</tr>
+<tr>
+<td>桌子有没有挡住台灯</td>
+<td>指向灯上的采样点，只查到灯前</td>
+<td>这段线是否畅通</td>
+</tr>
+<tr>
+<td>桌脚附近有多闭塞</td>
+<td>法线上半球，限制半径</td>
+<td>一组方向的遮挡情况</td>
+</tr>
+</tbody></table></div>
+<p>所以看 UE 里的一个 RayGen，我习惯先找写输出纹理的那几行。只写一个遮挡值，和要把窗户的花纹带回来，对一次命中的要求差了很多。</p>
+<h3 id="first-ray-s9">这些函数到底由谁调用</h3>
+<p>我把早先笔记里并排的六种程序改成了下表。假如只有这块不透明三角形玻璃，其中几行根本不会执行。</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>阶段</th>
+<th>谁让它有机会运行</th>
+<th>这次练习干什么</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Ray Generation</td>
+<td>应用派发</td>
+<td>找到 P，调用 TraceRay，最后写图</td>
+</tr>
+<tr>
+<td>Intersection</td>
+<td>遍历遇到过程几何的候选包围盒</td>
+<td>内置三角形不用自己写</td>
+</tr>
+<tr>
+<td>Any Hit</td>
+<td>需要应用判定的候选交点</td>
+<td>可做镂空裁剪，普通不透明玻璃示意没用它</td>
+</tr>
+<tr>
+<td>Closest Hit</td>
+<td>搜索结束且有接受的命中，未跳过该阶段</td>
+<td>记录 t</td>
+</tr>
+<tr>
+<td>Miss</td>
+<td>搜索结束且无接受的命中</td>
+<td>写背景标识</td>
+</tr>
+<tr>
+<td>Callable</td>
+<td>某段程序显式调用</td>
+<td>这个练习用不到</td>
+</tr>
+</tbody></table></div>
+<p>RayGen 调用 TraceRay，拿回载荷后仍然能继续执行。可以先追一个反射，再从命中位置向灯发一条阴影射线。若把第二次调用放到 Closest Hit 内部，就会涉及嵌套追踪深度。若第一次先返回，把交点给 RayGen，再从那里循环发射，程序的嵌套关系不同，物理上的弹射次数却可以相同。</p>
+<h3 id="first-ray-s10">在 UE 的一帧里找这张图</h3>
+<p>读 UE 时我先从一个已有路径借结构。到 <code>RayTracingShadows.cpp</code> 找 <code>RayTraceDispatch</code>，往上看 <code>GraphBuilder.AddPass</code> 怎样准备参数，再往下看它写的资源交给谁。这里借的是程序的接线方式，阴影射线本身当然不会替我画窗户。</p>
+<p>第一遍只找输入输出。主深度和法线是谁产生的，当前 Pass 读的是哪个视图，加速结构引用了哪一层，输出 UAV 的尺寸与调度范围能不能对齐。第二遍再看管线，RayGen 是哪个排列，绑定的表里有哪些命中和 Miss 程序。第三遍才沿着射线进 Shader。渲染图中注册 Pass 的时间和 GPU 真正执行它的时间隔了一层调度，CPU 走到 AddPass 也不能证明那张图已经画过了。</p>
+<p>用这条线回看最初的绿方块，还剩一个大前提没回答。屏幕上确实有窗户的模型，可这次射线使用的场景里有没有它？下一篇把窗户先换成十二把椅子，看看模型是怎样出现在光追场景里的。</p>
+<h3 id="first-ray-s11">延伸阅读</h3>
+<ul>
+<li><a href="https://www.cnblogs.com/timlly/p/16687324.html">0向往0《剖析虚幻渲染体系（17）实时光线追踪》</a></li>
+<li><a href="https://microsoft.github.io/DirectX-Specs/d3d/Raytracing.html">Microsoft · DXR 的射线与着色阶段</a></li>
+</ul>
+</section>
+<section class="chapter"><h2 id="acceleration">一把椅子要建几份 BLAS</h2>
+      <div class="chapter-meta"><a href="../acceleration/">2025.08.09　单篇阅读 ↗</a></div>
+      <details class="local-toc"><summary>本篇目录</summary><a href="#acceleration-s1">射线为什么能一次扔掉一排椅子</a><a href="#acceleration-s2">先把椅子摆在原点</a><a href="#acceleration-s3">把实例的变换乘到射线上</a><a href="#acceleration-s4">十二把椅子，显存真能省到十二分之一吗</a><a href="#acceleration-s5">顺着 UE 的类型往下找</a><a href="#acceleration-s6">从一个 SceneProxy 追到实例描述</a><a href="#acceleration-s7">从 5.5 翻到 5.6，FinishGatherInstances 里少了什么</a><a href="#acceleration-s8">把一帧的先后关系画出来</a><a href="#acceleration-s9">拖动、弯曲、换网格</a><a href="#acceleration-s10">把挥手的动作放慢到两帧</a><a href="#acceleration-s11">漏了一把椅子，先在哪儿断下来</a><a href="#acceleration-s12">延伸阅读</a></details>
+      <p>房间里摆了十二把一模一样的椅子，把最靠门的一把往后拖半米。假如这个动作要重新处理十二份三角形，哪怕是个很小的房间也够忙的。</p>
+<p>这个例子很适合拿来认 UE 光追里的三个词。网格的形状属于 Geometry，椅子摆在哪儿属于 Instance，射线能查到哪些椅子则要看 Scene。</p>
+<p>先在纸上把十二把椅子排成三行四列，每把暂定一万个三角形。射线要找离地板最近的椅腿，如果对着房间里的三角形挨个求交，一条射线就得面对十二万次测试。再把分辨率和反射采样数乘进去，马上就知道得先想办法排除绝大部分三角形。</p>
+<p>我以前把 BVH、BLAS、TLAS 并排写成三个框，好像要顺着这三种结构各查一遍。后来从包围盒开始画，才发现这三个词说的事情有重叠。BVH 讲怎样分层包围空间。BLAS 和 TLAS 讲一份加速结构组织什么输入、能被谁引用。具体硬件怎么分叉、怎么排节点，图形 API 并没有要求跟教科书里的二叉树一模一样。</p>
+<h3 id="acceleration-s1">射线为什么能一次扔掉一排椅子</h3>
+<p>只看俯视图。假定第一排占 x∈[2,8]、y∈[1,3]，射线从原点出发，方向取 (1,0.25)。为了手算方便，方向没有归一化。问它什么时候处在这个矩形里。</p>
+<p>沿 x 算，t 取 2 到 8。沿 y 算，t 取 4 到 12。两个条件要同时满足，交集是 4 到 8。要是另一排在相同 x 范围、y∈[4,6]，第二个区间变成 16 到 24，跟 2 到 8 没有重叠。这一排包围盒里的椅背、椅腿、椅垫，即使细分得再密也都不用碰。</p>
+<p>三维里多算一根轴。对方向分量非零的轴 j，先求与两个边界平面的参数，小的放进入区间，大的放离开区间，最后一起收紧。</p>
+<div class="equation"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><msub><mi>t</mi><mrow><mi mathvariant="normal">e</mi><mi mathvariant="normal">n</mi><mi mathvariant="normal">t</mi><mi mathvariant="normal">e</mi><mi mathvariant="normal">r</mi></mrow></msub><mo>=</mo><mi>max</mi><mo>⁡</mo><mo stretchy="false">(</mo><msub><mi>t</mi><mrow><mi>min</mi><mo>⁡</mo></mrow></msub><mo separator="true">,</mo><msub><mi>t</mi><mrow><mi>x</mi><mn>0</mn></mrow></msub><mo separator="true">,</mo><msub><mi>t</mi><mrow><mi>y</mi><mn>0</mn></mrow></msub><mo separator="true">,</mo><msub><mi>t</mi><mrow><mi>z</mi><mn>0</mn></mrow></msub><mo stretchy="false">)</mo><mo separator="true">,</mo><mspace width="1em"/><msub><mi>t</mi><mrow><mi mathvariant="normal">e</mi><mi mathvariant="normal">x</mi><mi mathvariant="normal">i</mi><mi mathvariant="normal">t</mi></mrow></msub><mo>=</mo><mi>min</mi><mo>⁡</mo><mo stretchy="false">(</mo><msub><mi>t</mi><mrow><mi>max</mi><mo>⁡</mo></mrow></msub><mo separator="true">,</mo><msub><mi>t</mi><mrow><mi>x</mi><mn>1</mn></mrow></msub><mo separator="true">,</mo><msub><mi>t</mi><mrow><mi>y</mi><mn>1</mn></mrow></msub><mo separator="true">,</mo><msub><mi>t</mi><mrow><mi>z</mi><mn>1</mn></mrow></msub><mo stretchy="false">)</mo><mi mathvariant="normal">.</mi></mrow><annotation encoding="application/x-tex">t_{\rm enter}=\max(t_{\min},t_{x0},t_{y0},t_{z0}),\quad
+t_{\rm exit}=\min(t_{\max},t_{x1},t_{y1},t_{z1}).</annotation></semantics></math></span></div>
+<p>若进入比离开还晚，这个节点就可以剪掉。方向分量是零时，那一维看起点在不在两平面之间即可。刚才只是穿过了第一排的盒子，还没证明一定打到椅子。把同一套区间判断继续用在左右两组椅子上，再往下才轮到真正的三角形。</p>
+<p>现在假设已经找到一个可靠的不透明命中，t=5。求最近交点时，后面凡是进入参数大于 5 的盒子都不可能给出更近的结果。为什么有时同样的网格、同样的射线数量，换个角度开销就差很多？画一下包围盒沿新方向重叠的部分，再看看能在多早拿到一个短的上界，就容易理解一部分了。</p>
+<h3 id="acceleration-s2">先把椅子摆在原点</h3>
+<p>把椅背、椅面和四条腿的顶点都留在模型空间。为这套几何构建一份底层加速结构（BLAS），它负责帮我们快速排除不可能相交的三角形。</p>
+<p>十二把椅子都用同一个网格、同一个 LOD，几何也没有各自的变形。这时可以让十二条实例记录引用同一份 BLAS，分别填上各自在房间里的变换。顶层加速结构（TLAS）组织的就是这些实例。</p>
+<pre><code class="language-text">TLAS
+ ├─ 椅子 01    变换 A ─┐
+ ├─ 椅子 02    变换 B ─┴─ 椅子 BLAS
+ ├─ …
+ └─ 长桌       变换 T ─── 长桌 BLAS
+</code></pre>
+<p>从数学上看，查某把椅子时，把射线变到它的局部空间就可以复用那份几何。这里还有个小细节。实例有非均匀缩放时，变换后的射线方向长度可能变了。自己写相交测试时，随手归一化却没换算 t，最后比较出来的远近也会错。</p>
+<h3 id="acceleration-s3">把实例的变换乘到射线上</h3>
+<p>假设椅子局部坐标 x=1 的地方有一块板，实例沿 x 放大两倍，再向右平移 4 米。世界里这块板就在 x=6。现在从世界原点沿正 x 发出单位射线，应该走 6 米。</p>
+<p>把射线变回椅子空间。起点先减 4 再除 2，得到 −2。方向只受线性部分影响，得到 0.5。于是方程是 −2+0.5t=1，仍然解出 6。假如把 0.5 归一化成 1，局部结果成了 3，拿它去跟另一把没缩放的椅子在 4 米处的命中相比，就会选错对象。</p>
+<div class="equation"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><msub><mi>X</mi><mi>w</mi></msub><mo>=</mo><mi>A</mi><msub><mi>X</mi><mi>l</mi></msub><mo>+</mo><mi>b</mi><mo separator="true">,</mo><mspace width="1em"/><msub><mi>X</mi><mi>l</mi></msub><mo stretchy="false">(</mo><mi>t</mi><mo stretchy="false">)</mo><mo>=</mo><msup><mi>A</mi><mrow><mo>−</mo><mn>1</mn></mrow></msup><mo stretchy="false">(</mo><msub><mi>O</mi><mi>w</mi></msub><mo>−</mo><mi>b</mi><mo stretchy="false">)</mo><mo>+</mo><mi>t</mi><msup><mi>A</mi><mrow><mo>−</mo><mn>1</mn></mrow></msup><msub><mi>D</mi><mi>w</mi></msub></mrow><annotation encoding="application/x-tex">X_w=A X_l+b,\quad
+X_l(t)=A^{-1}(O_w-b)+t A^{-1}D_w</annotation></semantics></math></span></div>
+<p>同一个 t 能保留下来，靠的正是方向分量也做了变换。这套推导还能回答另一个常见问题。法线不能照着方向直接乘 A。原来法线与任意切向量内积为零，变换后要保持这个关系，需要用逆转置变换法线再归一化。实例有镜像缩放时，还要留意几何绕序与正反面判定。</p>
+<h3 id="acceleration-s4">十二把椅子，显存真能省到十二分之一吗</h3>
+<p>只算那一套底层几何，确实从十二份需求变成了一份。把朝向、所在位置、实例掩码、材质绑定、顶层节点都加回来，就没这么整齐了。给每项起个代号算一次。</p>
+<div class="equation"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><msub><mi>B</mi><mrow><mi mathvariant="normal">s</mi><mi mathvariant="normal">h</mi><mi mathvariant="normal">a</mi><mi mathvariant="normal">r</mi><mi mathvariant="normal">e</mi><mi mathvariant="normal">d</mi></mrow></msub><mo>=</mo><msub><mi>B</mi><mrow><mi mathvariant="normal">m</mi><mi mathvariant="normal">e</mi><mi mathvariant="normal">s</mi><mi mathvariant="normal">h</mi></mrow></msub><mo>+</mo><msub><mi>B</mi><mrow><mi mathvariant="normal">B</mi><mi mathvariant="normal">L</mi><mi mathvariant="normal">A</mi><mi mathvariant="normal">S</mi></mrow></msub><mo>+</mo><mn>12</mn><msub><mi>B</mi><mrow><mi mathvariant="normal">i</mi><mi mathvariant="normal">n</mi><mi mathvariant="normal">s</mi><mi mathvariant="normal">t</mi><mi mathvariant="normal">a</mi><mi mathvariant="normal">n</mi><mi mathvariant="normal">c</mi><mi mathvariant="normal">e</mi></mrow></msub><mo>+</mo><msub><mi>B</mi><mrow><mi mathvariant="normal">T</mi><mi mathvariant="normal">L</mi><mi mathvariant="normal">A</mi><mi mathvariant="normal">S</mi></mrow></msub><mo>+</mo><msub><mi>B</mi><mrow><mi mathvariant="normal">b</mi><mi mathvariant="normal">i</mi><mi mathvariant="normal">n</mi><mi mathvariant="normal">d</mi><mi mathvariant="normal">i</mi><mi mathvariant="normal">n</mi><mi mathvariant="normal">g</mi><mi mathvariant="normal">s</mi></mrow></msub><mi mathvariant="normal">.</mi></mrow><annotation encoding="application/x-tex">B_{\rm shared}=B_{\rm mesh}+B_{\rm BLAS}
++12 B_{\rm instance}+B_{\rm TLAS}+B_{\rm bindings}.</annotation></semantics></math></span></div>
+<p>这里还只算稳定驻留的数据，没算构建临时空间。若每把椅子有不同坐垫颜色，但顶点和索引仍然相同，通常可以继续复用几何，通过各自的记录拿材质参数。要是每个坐垫被人压出不一样的坑，想让反射看见真实凹陷，同一份静止顶点就描述不了了。</p>
+<p>有时可以反过来拆。木头框架十二把共用一份，坐垫单独变形。代价是实例和绑定数可能上去，追踪还可能多穿几层盒子。究竟划不划算，要分开数变形顶点、构建次数和射线遍历成本。</p>
+<h3 id="acceleration-s5">顺着 UE 的类型往下找</h3>
+<p>在渲染器里见到 <code>FRayTracingInstance</code>，可以先看它引用了谁，再看它带了多少个变换。Renderer 层的一项记录可以带多份变换，所以拿这个数组的长度去对抓帧里 TLAS 的实例数，未必能对上。</p>
+<p>走到 <code>FRayTracingGeometryInstance</code>，关心的内容更接近硬件需要的实例描述。变换可以来自 CPU，也可以从 GPU Scene 取得。再往下，<code>FRayTracingScene::Build</code> 才把整理好的实例交给底层构建顶层结构。</p>
+<p>容易漏掉的是几何内部还有 Segment。椅面包了布，椅腿刷了漆，两段可以共用一份 BLAS。射线击中哪一段，后面才知道该去找布料还是木头。</p>
+<h3 id="acceleration-s6">从一个 SceneProxy 追到实例描述</h3>
+<p>翻不同版本的 UE 时我碰到过一件麻烦事。前一版里沿着一个大函数往下滚就能看到的工作，换一版后分散到了好几个任务里。后来我改用“这个阶段最后交出去的东西”来记。</p>
+<p>第一步找可能相关的 Primitive。主相机看不到身后的椅子，镜子却能看到。直接拿主视图最终画出的网格做光追列表，椅子就会消失。反过来，把整个世界都放进去又太贵。光追会有自己的相关性、距离、LOD、实例剔除等条件。这里还没有开始打射线。</p>
+<p>第二步分静态和动态入口。在 <code>RayTracing.cpp</code> 我会一起找 <code>AddStaticInstancesToRayTracingScene</code>、<code>AddDynamicInstancesToRayTracingScene</code> 和代理的 <code>GetDynamicRayTracingInstances</code>。静态一侧能复用不少已经准备好的描述，动态一侧由代理和收集器交出这一刻需要的几何、材质与变换。这里的“动态”说的是收集和更新方式。把整个刚体挪了一点，并不自动意味着它的顶点流变了。</p>
+<p>第三步把一项带多份变换的描述展开。假设一组 8 把，一组 4 把，各自两段材质，且没有剔除和额外层。先记下面这张账。</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>数的对象</th>
+<th align="right">本例个数</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>上层分组记录</td>
+<td align="right">2</td>
+</tr>
+<tr>
+<td>变换总数</td>
+<td align="right">12</td>
+</tr>
+<tr>
+<td>最终实例描述</td>
+<td align="right">12</td>
+</tr>
+<tr>
+<td>不同的底层几何</td>
+<td align="right">1</td>
+</tr>
+<tr>
+<td>这份底层几何的段</td>
+<td align="right">2</td>
+</tr>
+</tbody></table></div>
+<p>不能再把 12 × 2 当成 TLAS 实例数。反过来，也不能由同一份 BLAS 推出命中表只需要两条记录。若两组椅子的材质不同，它们可以指向不同的命中表起点。</p>
+<p>第四步看实例位置怎么落实到 GPU。若当前记录走 GPU Scene，CPU 侧拿到的可能是数据索引和变换数量。要等准备描述的工作读完 GPU Scene，才能看到对应矩阵。另一路可以直接上传 CPU 变换。检查一把错位的椅子时，我会同时留意该帧的实例数据偏移和光追场景使用的坐标原点。只打印代理的世界矩阵还差最后一步。</p>
+<p>最后读 <code>RayTracingScene.cpp</code> 里 <code>FRayTracingScene::Update</code> 和 <code>Build</code>。从准备描述、确定当前视图和层、分配结果缓冲一直跟到构建调用。若场景由多个层或多个视图使用，还要确认反射 Pass 实际绑定的是哪一个 SRV。看见某次 Build 有十二把椅子，并不能说明后面所有查询都用这份结果。</p>
+<h3 id="acceleration-s7">从 5.5 翻到 5.6，FinishGatherInstances 里少了什么</h3>
+<p>我最初把两份源码里同名的函数并排展开，看到新版的 Finish 里有等待，马上在页边写了“动态实例还得在这里等”。等我把等待对象的创建位置也找出来，才发现这句话几乎没提供信息。一个任务若在 3 毫秒以前就发出，到了这里可能一个微秒也不用多等。</p>
+<p>先把两版笔记里同一个动作找齐。这里记的是我对照的代码路径，后续分支还可能把触发条件拆得更细。</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>工作</th>
+<th>较早的 5.5 路径</th>
+<th>对照的 5.6 路径</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>向动态代理收集实例</td>
+<td>在 Finish 阶段能顺着调用看到收集工作</td>
+<td>在 Begin 阶段先安排收集任务，满足依赖后开始</td>
+</tr>
+<tr>
+<td>把记录放入光追场景</td>
+<td>能在渲染线程上看到动态实例添加，另行安排静态工作</td>
+<td>动态与静态添加纳入任务依赖，等添加工作汇合</td>
+</tr>
+<tr>
+<td>准备场景与整理绑定</td>
+<td>在同一段收尾工作里找两者</td>
+<td>场景初始化与可见绑定整理有各自的后续任务</td>
+</tr>
+</tbody></table></div>
+<h4>收集和添加为什么要拆开</h4>
+<p>假设一把可调高度的椅子在两个视图里都可见，另一个视图还多看到一个人。把每个视图的动态对象列表简单拼起来，椅子的代理会被问两遍。再假设代理这时需要生成一份变形后的椅背。两份数据到底能否共享，至少得先知道它们属于同一对象，又有哪些信息取决于视图。</p>
+<pre><code class="language-text">视图 0 看到   椅子、台灯
+视图 1 看到   椅子、人物
+
+收集输入        视图掩码
+椅子              11
+台灯              01
+人物              10
+</code></pre>
+<p>回看后来的 <code>FDynamicRayTracingInstancesContext</code>，能找到合并不同视图的动态 Primitive 编号、记录 ViewMask 再交给 <code>GatherDynamicRayTracingInstances</code> 的过程。此时还在问代理交得出什么。等到 <code>AddDynamicInstancesToRayTracingScene</code>，问题变成哪些记录可用、该放到哪个视图和哪一层。图里用的是 CPU 收集阶段的视图掩码，别拿它和 TraceRay 的实例筛选掩码混用。</p>
+<p>同样，<code>BeginGatherInstances</code> 中创建了一个任务，并不表示这一行之后它立刻在跑。看到 <code>GatherDynamicRayTracingInstancesPrerequisites</code> 时，还得找哪个时刻触发先决条件。我会画四条竖线，分别表示创建任务、最后一项前置工作就绪、工作线程开始、工作线程结束。前两条间隔长，先找依赖。中间两条间隔长，才轮到查调度和其他线程占用。</p>
+<h4>最后两条线为什么可以分开</h4>
+<p>设实例添加完以后要做两项工作。一项拿整理好的实例去初始化场景，一项把多个任务收集的可见命中绑定合并去重。如果两项都只依赖之前的添加工作，彼此间又没有读写依赖，那它们就可以分别开始。沿 <code>AddInstancesTaskEvent</code> 往下找 <code>RayTracingScene.InitTask</code> 和 <code>VisibleRayTracingShaderBindingsFinalizeTask</code>，这两条线会在不同的消费者那里被等待。</p>
+<p>做个纸上的时间实验。动态收集占 1.8 毫秒，另一段互不依赖的工作占 2.4 毫秒，添加占 0.7 毫秒，最后两项各占 0.6 和 0.4 毫秒。若按这五项顺序排满，要 5.9 毫秒。让前两项重叠，后两项也重叠，忽略调度和竞争，最长依赖链缩到</p>
+<div class="equation"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><mi>max</mi><mo>⁡</mo><mo stretchy="false">(</mo><mn>1.8</mn><mo separator="true">,</mo><mn>2.4</mn><mo stretchy="false">)</mo><mo>+</mo><mn>0.7</mn><mo>+</mo><mi>max</mi><mo>⁡</mo><mo stretchy="false">(</mo><mn>0.6</mn><mo separator="true">,</mo><mn>0.4</mn><mo stretchy="false">)</mo><mo>=</mo><mn>3.7</mn><mtext> </mtext><mrow><mi mathvariant="normal">m</mi><mi mathvariant="normal">s</mi></mrow><mi mathvariant="normal">.</mi></mrow><annotation encoding="application/x-tex">\max(1.8,2.4)+0.7+\max(0.6,0.4)=3.7\ {\rm ms}.</annotation></semantics></math></span></div>
+<p>这些数是练习用的。把五个任务的 CPU 时间加起来，两次都是 5.9。只看总和，很容易下结论说优化没用。反过来，如果 1.8 毫秒那项因为依赖到最后才开始，纸上算出的重叠也不会白送给我。看 Insights 时我会从真正要消费结果的那条线程上往回找，哪个任务结束后它才继续走，哪个任务就在这次等待的末端。</p>
+<h3 id="acceleration-s8">把一帧的先后关系画出来</h3>
+<p>我曾以为必须等 BLAS 在 GPU 上完整建完，CPU 才能写 TLAS 实例。仔细看，CPU 很早就可以知道结果资源的地址。能把这个地址写进描述，和 GPU 已经可以顺着地址读有效内容，是两个时刻。</p>
+<pre><code class="language-text">顶点和索引准备好 ─→ BLAS 写入结果 ───────┐
+                                      ├→ TLAS 构建 → 射线查询
+变换、掩码、底层引用 → 实例描述写好 ─────┘
+</code></pre>
+<p>有一块临时 Scratch 内存也经常出现在抓帧里。它给构建算法当工作区，BLAS 结果另有存放位置。两次构建互不重叠，满足对齐、大小和同步要求后可以考虑复用工作区。若想同一批并发构建，却让所有任务把工作区都写到同一地址，这张图就少画了写入冲突。</p>
+<h3 id="acceleration-s9">拖动、弯曲、换网格</h3>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>变化</th>
+<th>底层要处理什么</th>
+<th>顶层要处理什么</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>整把椅子平移</td>
+<td>可以复用原几何</td>
+<td>更新实例变换和空间范围</td>
+</tr>
+<tr>
+<td>坐垫压出凹陷</td>
+<td>顶点变了，需要更新或重建</td>
+<td>保证引用和包围范围有效</td>
+</tr>
+<tr>
+<td>切换到另一份 LOD</td>
+<td>选用对应的几何，缺少时构建</td>
+<td>改用新引用</td>
+</tr>
+</tbody></table></div>
+<p>更新 BLAS 也有条件。构建时得允许更新，几何布局和拓扑还要满足 API 的限制。大幅变形即使能更新，包围盒的重叠也可能让后续射线遍历变慢。</p>
+<p>把椅子换成一个挥手的人，顺序就更好记了。先让蒙皮写完这帧的顶点，再让 BLAS 读这份顶点，最后让依赖它的追踪工作看到更新结果。只改人物根节点的变换，倒影里的人能走，手还可能停留在原来的姿势。</p>
+<h3 id="acceleration-s10">把挥手的动作放慢到两帧</h3>
+<p>设手腕处一个顶点绑定两根骨骼，权重为 0.75 和 0.25。为了只看变化，把两根骨骼对这个顶点算出的世界位移简化成沿 x 的 4 厘米和 12 厘米。线性混合以后，这个点移动 6 厘米，肩膀上的另一个点可能完全没动。用一个实例矩阵让整个人平移 6 厘米，手对了，肩膀就错了。</p>
+<p>从 <code>RayTracingDynamicGeometryUpdateManager.cpp</code> 搜 <code>AddDynamicGeometryToUpdate</code>，能看到更新需求怎样被收集。再找 <code>ScheduleUpdates</code>、<code>AddDynamicGeometryUpdatePass</code> 和 <code>DispatchUpdates</code>，看哪些工作在这一帧真正提交。不同网格的顶点生产者可能是蒙皮缓存、专用计算或动态转换。对每一种生产者，都可以把问题写成下面四行。</p>
+<ol>
+<li>这帧选的是哪个 LOD，要用哪些段？它们分别引用哪一段顶点和索引？</li>
+<li>最后一次写这些顶点的是谁？计算结束后，构建阶段什么时候可以读？</li>
+<li>原来的几何能否合法更新？换了索引布局、段数或三角形数时，旧的构建条件还成立吗？</li>
+<li>结果资源若换过地址，顶层描述和随后读取顶点的着色数据都换过去了吗？</li>
+</ol>
+<p>假设第 0 帧的结果还在被反射读取，第 1 帧紧接着原地覆写。只保证第 1 帧内部蒙皮先于构建，还是漏了上一帧的读者。实际要沿着资源使用和同步去确认，不能靠两处 C++ 调用的书写顺序。多队列时还得看队列之间的依赖。</p>
+<h3 id="acceleration-s11">漏了一把椅子，先在哪儿断下来</h3>
+<p>这是一份我给自己留的排查题。镜子里左边十一把都在，只有第十二把一到远处就不见了。把材质着色临时换成实例着色。假如还能看到正确的第十二个实例轮廓，那就可以沿命中记录和材质继续。若连轮廓也没有，先查该距离的 LOD 和实例剔除。</p>
+<p>再把现象改一下。十二把都在，第十二把换成了别人的花纹。几何相交已经回答了“碰到哪把椅子”，接下来还欠“应当执行哪段程序，怎么拿贴图”。这个答案要从实例描述里另一个容易被忽略的字段开始找。</p>
+<h3 id="acceleration-s12">延伸阅读</h3>
+<ul>
+<li><a href="https://dev.epicgames.com/documentation/en-us/unreal-engine/ray-tracing-performance-guide-in-unreal-engine">Epic · 硬件光追性能指南</a></li>
+<li><a href="https://microsoft.github.io/DirectX-Specs/d3d/Raytracing.html#acceleration-structure-updates">Microsoft · DXR 加速结构及更新条件</a></li>
+</ul>
+</section>
+<section class="chapter"><h2 id="hit-groups">SBT 怎么找到命中点的材质</h2>
+      <div class="chapter-meta"><a href="../hit-groups/">2025.09.14　单篇阅读 ↗</a></div>
+      <details class="local-toc"><summary>本篇目录</summary><a href="#hit-groups-s1">材质图什么时候变成命中着色器</a><a href="#hit-groups-s2">先挑一条记录</a><a href="#hit-groups-s3">选中 10 以后，硬件到底从哪里读</a><a href="#hit-groups-s4">TraceRay 里的三个整数</a><a href="#hit-groups-s5">再去找布料上的那个点</a><a href="#hit-groups-s6">第 7 号三角形从哪三个地址取顶点</a><a href="#hit-groups-s7">插值完为什么还没得到 BaseColor</a><a href="#hit-groups-s8">Inline 的那张表去哪儿了</a><a href="#hit-groups-s9">载荷、属性和绑定要各放一列</a><a href="#hit-groups-s10">换成 RayQuery，再做一次镂空布料</a><a href="#hit-groups-s11">延伸阅读</a></details>
+      <p>上篇给椅面和椅腿各留了一个 Segment。现在射线打中椅面，交点只有一对重心坐标。布料的贴图是哪张？又该采样贴图上的哪个位置？</p>
+<p>我一开始把这两个问题都记在 SBT 下面，结果越看越绕。实际算一遍会清楚很多。</p>
+<p>先把我当时记在页边的三个问题放出来。两把椅子共用 BLAS，为什么一把是红布一把是蓝布？一块布有上千个三角形，要为每个三角形建一个 Hit Group 吗？材质图里那句纹理采样，又是在什么时候执行的？</p>
+<p>读到最后发现，光看 <code>TraceRay</code> 很难答全。CPU 端早就为这次派发挑过程序、填过一部分参数。GPU 走到具体三角形，才能把另一些量补全。所以这一篇先沿着 CPU 准备记录的顺序走，算出地址，再跟一次实际的命中。</p>
+<h3 id="hit-groups-s1">材质图什么时候变成命中着色器</h3>
+<p>假如是普通光栅化，我通常会在材质的 ShaderMap 里找当前平台、顶点工厂和排列对应的 Shader。换到硬件光追，原来那张材质图还在。区别在于入口要能从光追命中提供的几何信息构造材质计算所需的输入。</p>
+<p>在 <code>RayTracingMaterialHitShaders.cpp</code> 搜 <code>FRayTracingMeshProcessor::AddMeshBatch</code>。MeshBatch 提供这一段几何、顶点工厂和材质代理等信息。沿着有效材质和回退选择走到 <code>FRayTracingMeshProcessor::Process</code>，可以看到它一边拿着 <code>FMaterialRenderProxy</code>，一边拿着 <code>FMaterial</code>。我当时觉得这两个参数很重复，就拿换颜色的例子试着分。</p>
+<p>让两个实例使用同一张材质图，给向量参数 Tint 分别传红和蓝。若参与编译的静态选项、顶点工厂等一致，没必要为这个向量参数各编一套程序。实际取值却要跟着各自实例走。再换成静态开关，一边编进法线贴图计算，一边不用，选到的排列就可能不同。程序选择和参数来源在这里分开了。</p>
+<p>走材质命中着色的路径时，沿 <code>GetRayTracingMeshProcessorShaders</code> 能看到 <code>FMaterialCHS</code> 这类引用与 LightMapPolicy、VertexFactory 等条件的关系。接下来是 <code>BuildRayTracingMeshCommands</code>。把可复用的命令、绑定信息与具体实例最终放到哪条记录分开看，会比把 MeshCommand 当成一块已经填好的 GPU 表容易些。</p>
+<pre><code class="language-text">编译期          材质表达式 + 平台 + 顶点工厂 + 排列
+                            ↓
+收集网格        找到可用 Shader，整理 MeshCommand 和参数
+                            ↓
+准备本次追踪    管线中有哪个 Hit Group，表的哪个槽用它
+                            ↓
+追踪时          命中一个三角形，补齐交点处的材质输入
+</code></pre>
+<p>换一个只需要不透明遮挡的阴影排列，后半段有机会大幅精简。拿这样一帧去找布料的完整材质绑定，可能从一开始就走错了分支。</p>
+<h3 id="hit-groups-s2">先挑一条记录</h3>
+<p>在 DXR 的管线式光追里，光追管线状态对象（RTPSO）把可用的着色程序和命中组组织起来。Shader Binding Table 则把这次派发要使用的程序标识符和局部绑定排成记录。下面只讨论 Hit Group 表。</p>
+<p>假定一把椅子从第 8 号记录开始，每个 Geometry 留两个位置。第一个给材质射线，第二个给阴影射线。这个布局是为了方便举例，实际槽位得看引擎怎么设置。</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>Geometry</th>
+<th>材质射线</th>
+<th>阴影射线</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>0，椅腿</td>
+<td>8</td>
+<td>9</td>
+</tr>
+<tr>
+<td>1，椅面</td>
+<td>10</td>
+<td>11</td>
+</tr>
+</tbody></table></div>
+<pre><code class="language-text">记录索引 = 实例提供的起始偏移
+         + GeometryIndex × 每段的记录数
+         + 这条射线的偏移
+椅面材质 = 8 + 1 × 2 + 0 = 10
+</code></pre>
+<p>后两项里的乘数和射线偏移由 <code>TraceRay</code> 传入。表的字节步长则描述相邻两条记录在内存里隔多远。两个“步长”一个按记录数算，一个按字节算。</p>
+<h3 id="hit-groups-s3">选中 10 以后，硬件到底从哪里读</h3>
+<p>手算一次字节地址。设命中表起址是 0x10000，记录间距为 64 字节。第 10 号记录的起点是 0x10000 + 10 × 0x40，也就是 0x10280。约定第一条记录编号为零。这里举的地址、间距只服务于这个例子，创建表时要按 API 的地址对齐、记录对齐以及局部参数大小来确定。</p>
+<p>以 DXR 为例，记录开头是一个不透明的 Shader Identifier，后面可以接与局部根签名配套的参数，再往后可能有填充。应用通过已创建的状态对象取得标识符。不能把自己排的整数 10 填进前几个字节，就指望硬件自己去全局着色器列表里找第十项。</p>
+<pre><code class="language-text">HitGroupTable.StartAddress = 0x10000
+[ 8]  0x10200   木头程序的标识符    椅腿参数
+[ 9]  0x10240   遮挡程序的标识符    椅腿需要的参数
+[10]  0x10280   布料程序的标识符    红布参数
+[11]  0x102c0   遮挡程序的标识符    椅面需要的参数
+[12]  0x10300   木头程序的标识符    第二把椅子的参数
+[13]  0x10340   遮挡程序的标识符    …
+[14]  0x10380   布料程序的标识符    蓝布参数
+</code></pre>
+<p>为了方便观察，我给第二把椅子另留了四条，起点为 12。射线打在同一个 BLAS 的同一段，同一个三角形上，第一把命中 10，第二把命中 14。两条记录的布料标识符可以相同，局部数据不同。也可以设计成记录共享，再通过实例自定义数据索引另一张表。能否共用取决于这组绑定能不能区分两把椅子。</p>
+<p>反过来，假设第二把的实例起点仍填 8，局部参数又全从第 10 条拿，蓝色那把就变红了。把着色器里的 UV 插值改十遍也救不了它。到这里我才明白为什么在 UE 的绑定代码里，除了找 <code>PipelineState</code> 中对应的命中组，还得给 <code>FRayTracingLocalShaderBindings</code> 找对记录位置。程序在管线里的索引与记录在表里的索引，各有各的用处。</p>
+<h3 id="hit-groups-s4">TraceRay 里的三个整数</h3>
+<p>给材质和阴影各写一次调用，假设 Miss 表也留了两条，分别处理环境色与可见性。</p>
+<pre><code class="language-hlsl">TraceRay(scene, materialFlags, 0xff, 0, 2, 0, ray, surface);
+TraceRay(scene, shadowFlags,   0xff, 1, 2, 1, ray, shadow);
+</code></pre>
+<p>只看掩码后面的三个整数。第一个加到命中记录索引上，第二个乘 GeometryIndex，第三个在没有命中时去选 Miss 记录。最后一个不参与计算第 10 条。若把第二行的乘数误填成 1，打到椅面时算成 8+1+1=10，恰好串到了布料程序。第一段因为 GeometryIndex 为零仍然能跑对。出现“只有第二个材质槽开始出错”的现象，我会先拿这个反例去查。</p>
+<p>在管线式追踪里，RayGen、Miss、Hit Group 和可选的 Callable 都有各自的定位方式。这里的命中组可组合程序几何的 Intersection、候选判定用的 Any Hit 和最终着色用的 Closest Hit，具体需要哪些由几何与用途决定。把它们在纸上画成一条每次必经的调用链也会引起误解。</p>
+<h3 id="hit-groups-s5">再去找布料上的那个点</h3>
+<p>记录里可以有访问纹理和材质参数所需的绑定。布面上每个可能命中位置的 UV 显然存不进去。</p>
+<p>假设命中的是这段里编号为 7 的三角形。通过对应的索引缓冲和起始偏移，可以找到三个顶点。它们的 UV 恰好是 (0,0)、(1,0)、(0,1)。相交属性给出的两个分量为 0.2 和 0.3，剩下一个权重自然是 0.5。</p>
+<pre><code class="language-hlsl">float3 w = float3(1 - bary.x - bary.y, bary.x, bary.y);
+float2 uv = w.x * uv0 + w.y * uv1 + w.z * uv2;
+</code></pre>
+<p>这次得到 (0.2, 0.3)。如果材质图里又给坐标乘了 4，真正喂给采样器的就是 (0.8, 1.2)。坐标怎么变、贴图怎么混，属于编译出来的材质逻辑。实例参数决定这套逻辑用哪张布料图。</p>
+<h3 id="hit-groups-s6">第 7 号三角形从哪三个地址取顶点</h3>
+<p>前面一句“通过索引缓冲找到三个顶点”省掉了我自己最容易写错的几步。明确一下，这里用从零开始的 <code>PrimitiveIndex() = 7</code>。假定是有索引的三角形列表，这一段从整个索引缓冲第 120 个元素开始，索引为 16 位，基础顶点为 40，段内索引值仍是相对值。</p>
+<div class="equation"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><msub><mi>i</mi><mn>0</mn></msub><mo>=</mo><mn>120</mn><mo>+</mo><mn>3</mn><mo>×</mo><mn>7</mn><mo>=</mo><mn>141</mn><mo separator="true">,</mo><mspace width="2em"/><mrow><mi mathvariant="normal">b</mi><mi mathvariant="normal">y</mi><mi mathvariant="normal">t</mi><mi mathvariant="normal">e</mi><mi mathvariant="normal">O</mi><mi mathvariant="normal">f</mi><mi mathvariant="normal">f</mi><mi mathvariant="normal">s</mi><mi mathvariant="normal">e</mi><mi mathvariant="normal">t</mi></mrow><mo>=</mo><mn>141</mn><mo>×</mo><mn>2</mn><mo>=</mo><mn>282.</mn></mrow><annotation encoding="application/x-tex">i_0=120+3\times7=141,\qquad
+{\rm byteOffset}=141\times 2=282.</annotation></semantics></math></span></div>
+<p>从 141、142、143 三个元素读出 9、12、15，加上基础顶点后得到 49、52、55。假设 UV 单独放一条流，每顶点一个 float2，流的起始字节偏移为 64，则第一个 UV 在 64 + 49 × 8 = 456。剩下两个在 480 和 504。</p>
+<pre><code class="language-text">实例 ID             找这把椅子
+GeometryIndex = 1   找椅面那一段
+PrimitiveIndex = 7  找这一段里的三角形
+IndexBuffer         这次读到 9、12、15
+VertexBuffer        按格式和步长解出三个 UV
+Barycentrics        在这三个顶点中间找到交点
+</code></pre>
+<p>这里每一步都有约定。若绑定进来的索引地址已经挪到段首，120 就不能再加一次。若索引存的是绝对顶点号，40 也不能多加。顶点工厂还可能给出交错流、半精度 UV 或多套坐标。为了少写一次转换，把 16 位索引当 32 位整型读，后续地址会变得很离谱。看抓帧时我会先在缓冲查看器里手算一个三角形，再去核对 Shader。</p>
+<h3 id="hit-groups-s7">插值完为什么还没得到 BaseColor</h3>
+<p>把材质图缩成最简单的几步。拿第一套 UV 乘平铺次数，再采样布纹，最后乘实例颜色。</p>
+<pre><code class="language-hlsl">float2 tiled = InterpolateUV(a, b, c, bary) * 4;
+float3 cloth = AlbedoMap.SampleLevel(ClothSampler, tiled, lod).rgb;
+float3 baseColor = cloth * tint;
+</code></pre>
+<p>上面得到 (0.8,1.2)，Wrap 寻址会去 (0.8,0.2) 附近读，Clamp 就靠近上边界。即使前面每个地址全对，只把采样器设错也能得到不同花纹。若读的是带 sRGB 解释的颜色贴图，还得注意采样返回的值和资源查看器里直接看到的编码值是不是同一种。</p>
+<p>再看那个 lod。光栅像素着色时，相邻像素组成的导数组常常能提供纹理足迹。相邻的两条镜面反射线可以一条打在近处扶手，另一条飞到远墙。把这两次的 UV 直接相减，怎么也代表不了布面上一个像素覆盖多大。光追材质路径要自己处理纹理细节层次，比如给定显式层级、从射线锥估计足迹，或传播微分。具体得看选中的着色路径。</p>
+<p>取宽度 1024 的贴图，某处估算覆盖归一化宽度 1/64，约为 16 个纹素，按简单各向同性模型 log₂16 得第 4 级。把平铺倍数由 1 改到 4，足迹也放大 4 倍，近似层级向粗处再移 2 级。若给所有命中都强制采第 0 级，近看细节很足，远处一移动常常就碎了。</p>
+<p>我在 <code>RayTracingMaterialHitShaders.usf</code> 搜 <code>PrimitiveIndex()</code>，沿着当前排列里的 <code>GetMaterialPixelParameters</code> 等入口，看相交信息怎样参与生成材质参数，再到 <code>GetMaterialBaseColor</code>、<code>GetMaterialRoughness</code> 这些读取。这个顺序也提醒我，读完纹理拿到 BaseColor 以后，和最终返回给摄像机的亮度还差照明与材质响应。</p>
+<h3 id="hit-groups-s8">Inline 的那张表去哪儿了</h3>
+<p>在 UE 里查完整材质路径，可以从 <code>FRayTracingMeshCommand</code> 的绑定跟到命中着色器。相交属性随命中提供，<code>Payload</code> 则在射线调用与被调用的程序之间携带数据，二者的来源不同。</p>
+<p>换到计算着色器里的 <code>RayQuery</code>，遍历结果可以给出实例、几何、三角形和重心坐标。硬件不会就此跳到第 10 号记录执行一段 Closest Hit。想画出椅面，还要在当前着色器里安排几何索引、材质表和纹理访问。</p>
+<p>所以我会把调试图分两张。第一张给椅面和椅腿涂不同的纯色，核对索引。第二张把 UV 的小数部分画进红绿通道。前一张对、后一张断开，就从顶点流和插值开始查。</p>
+<h3 id="hit-groups-s9">载荷、属性和绑定要各放一列</h3>
+<p>当初画图时我把 UV、材质常量、命中距离都放进一个叫 Payload 的盒子。换几个交点就知道这么画有多乱。</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>数据</th>
+<th>谁提供</th>
+<th>同一个三角形上换个命中点</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>当前视图与全局资源</td>
+<td>本次派发的全局绑定</td>
+<td>通常不变</td>
+</tr>
+<tr>
+<td>段、材质需要的局部参数</td>
+<td>命中记录及其可达的资源</td>
+<td>同条记录时可不变</td>
+</tr>
+<tr>
+<td>重心坐标</td>
+<td>三角形相交</td>
+<td>往往会变</td>
+</tr>
+<tr>
+<td>返回的颜色、距离等</td>
+<td>调用者和被调用的程序约定</td>
+<td>按此次计算写回</td>
+</tr>
+</tbody></table></div>
+<p>假设阴影只需要一个二值结果，布料的粗糙度根本没必要塞进返回值。反射如果后面要做降噪，除了辐亮度又可能想保留命中距离。读一段载荷定义时，先去找 TraceRay 返回后哪些字段被真正消费，最容易知道它为什么长成这样。</p>
+<h3 id="hit-groups-s10">换成 RayQuery，再做一次镂空布料</h3>
+<p>给椅面剪一个洞，洞后面放一面白墙。把镂空段配置成需要候选测试。下面只处理内置三角形，用伪代码写出时序。</p>
+<pre><code class="language-hlsl">RayQuery&lt;RAY_FLAG_NONE&gt; q;
+q.TraceRayInline(scene, 0, 0xff, ray);
+while (q.Proceed()) {
+    if (q.CandidateType() == CANDIDATE_NON_OPAQUE_TRIANGLE) {
+        if (PassesCutout(ReadCandidateUV(q)))
+            q.CommitNonOpaqueTriangleHit();
+    }
+}
+if (q.CommittedStatus() == COMMITTED_TRIANGLE_HIT)
+    return ShadeCommittedTriangle(q);
+return Sky(ray.Direction);
+</code></pre>
+<p>候选阶段读到的是正在考虑的那一片，用它的身份和重心坐标去查孔洞。落在洞里就不提交，继续找。最终着色时重新拿已提交交点的数据，可能已经是后面的白墙。遇到硬件当作不透明的三角形时，可以由遍历直接处理，循环体没机会看见每一个三角形。把循环次数当命中数，统计就会错。</p>
+<p>这时最初那三个问题都有了具体答案。红蓝两把椅子靠各自能访问到的参数区分，段内上千个三角形可以共用记录，真正要采哪一个纹素要等交点出现。把遍历挪进计算着色器以后，仍然得给每次查询准备足够的信息来完成这三件事。</p>
+<h3 id="hit-groups-s11">延伸阅读</h3>
+<ul>
+<li><a href="https://microsoft.github.io/DirectX-Specs/d3d/Raytracing.html#indexing-into-shader-tables">Microsoft · Shader Table 索引规则</a></li>
+<li><a href="https://microsoft.github.io/DirectX-Specs/d3d/Raytracing.html#inline-raytracing">Microsoft · Inline Raytracing</a></li>
+</ul>
+</section>
+<section class="chapter"><h2 id="shadow-rays">阴影射线为什么可以提前停</h2>
+      <div class="chapter-meta"><a href="../shadow-rays/">2025.10.18　单篇阅读 ↗</a></div>
+      <details class="local-toc"><summary>本篇目录</summary><a href="#shadow-rays-s1">有一堵墙就够了</a><a href="#shadow-rays-s2">把布尔结果写成乘法</a><a href="#shadow-rays-s3">包围盒为什么能让后面的墙先来</a><a href="#shadow-rays-s4">第一个被接受的交点</a><a href="#shadow-rays-s5">三个看起来都在省时间的开关</a><a href="#shadow-rays-s6">调 TMin 和沿法线推起点差了多少</a><a href="#shadow-rays-s7">练习，保留树影，去掉卡通角色脸上的一部分自阴影</a><a href="#shadow-rays-s8">光源有面积以后</a><a href="#shadow-rays-s9">可见率是 1/4，光照也一定是 1/4 吗</a><a href="#shadow-rays-s10">去 UE 里把两种距离输出找出来</a><a href="#shadow-rays-s11">顺手把 RTAO 放在旁边比一次</a><a href="#shadow-rays-s12">延伸阅读</a></details>
+      <p>“沿射线遇到的第一个东西”这句话有点麻烦。它可能指离起点最近的东西，也可能指遍历程序最先交给我的候选。看阴影代码时，我曾把这两件事当成了一件事。</p>
+<p>我最早画的示意图里，射线像一个慢慢往前跑的小球。先碰到树叶，再碰到墙，再到灯。按这个想法写阴影和透明度累积，纸上完全讲得通。可把上篇的加速结构加进去，问题就出来了。小球跑过的顺序是我自己想象的，硬件真正查的是一组有重叠的包围盒。</p>
+<p>这次给同一条线布置三道题。灯光能不能到桌上？离桌子最近的遮挡物有多远？如果每层都透过一部分光，总共能透过多少？先把这三个输出写清楚，再来看三个常见的射线标记。</p>
+<h3 id="shadow-rays-s1">有一堵墙就够了</h3>
+<p>桌面是起点，灯在 5 米外。离桌面 1 米有片叶子，3 米有堵墙。假设求的是直达灯光的二值可见性，墙完全不透光。</p>
+<p>如果先找到墙，这条线段已经被挡住了。再去确认前面那片叶子究竟是叶脉还是孔洞，对结果没有帮助。反射射线可不能这样偷懒，近处那片叶子也许正好盖住了远处的墙。</p>
+<p>硬件遍历包围体层次结构时，候选三角形的报告顺序没有从近到远的保证。一次抓帧里先看到了叶子，也不能据此写一个依赖这个顺序的算法。</p>
+<h3 id="shadow-rays-s2">把布尔结果写成乘法</h3>
+<p>先假设只存在硬裁剪。一条阴影射线在允许范围内有若干处几何交点，给每处交点记一个量 aᵢ。材质确实覆盖这个位置时为 1，孔洞为 0。桌子到灯之间的可见性可以写成</p>
+<div class="equation"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><mi>V</mi><mo>=</mo><munder><mo>∏</mo><mi>i</mi></munder><mo stretchy="false">(</mo><mn>1</mn><mo>−</mo><msub><mi>a</mi><mi>i</mi></msub><mo stretchy="false">)</mo><mi mathvariant="normal">.</mi></mrow><annotation encoding="application/x-tex">V=\prod_i(1-a_i).</annotation></semantics></math></span></div>
+<p>没有交点时空乘积为 1。任意一项为 0，整个结果就确定为 0。墙先来，得到 0。叶子先来，若恰好落在孔洞里，当前积仍是 1，还得等后面的墙。这才是“可以停”的依据。它不需要知道接受的那个交点在距离排序里排第几。</p>
+<p>把第二道题也写出来。只在真正遮挡的交点中找最小距离。</p>
+<div class="equation"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><msub><mi>t</mi><mrow><mi mathvariant="normal">n</mi><mi mathvariant="normal">e</mi><mi mathvariant="normal">a</mi><mi mathvariant="normal">r</mi></mrow></msub><mo>=</mo><munder><mrow><mi>min</mi><mo>⁡</mo></mrow><mrow><mi>i</mi><mo>:</mo><msub><mi>a</mi><mi>i</mi></msub><mo>=</mo><mn>1</mn></mrow></munder><msub><mi>t</mi><mi>i</mi></msub></mrow><annotation encoding="application/x-tex">t_{\rm near}=\min_{i:a_i=1} t_i</annotation></semantics></math></span></div>
+<p>假设这次叶片实心。第一次接受的是墙，当前上界是 3 米。如果继续搜索，叶片会把它改到 1 米。把 3 米交给只关心 V 的程序，照样能画对黑影。若交给一个按遮挡距离估算滤波半径的程序，影子边缘就可能跟着错。两条路径都能画出黑色并不能证明它们返回了相同的信息。</p>
+<p>第三道题，把叶片换成两张薄膜，透射率为 0.5、0.8，撤掉墙。简单独立衰减模型中透过率为 0.4。看到 0.5 就停，少算了另一层。若还要表示有色玻璃的发射、反射或按前后次序合成，问题会更复杂。Any Hit 的候选顺序不能给出深度排序，同一个几何候选还可能涉及重复调用的约束。做这种累积需要另外设计数据和遍历策略。</p>
+<h3 id="shadow-rays-s3">包围盒为什么能让后面的墙先来</h3>
+<p>把墙所在的网格再加一截伸到桌子旁边的踢脚线。墙这组的包围盒在 t=0.3 就可能被射线穿过，实际相交却要到 3 米。叶片的盒子入口在 0.9 米，实际相交在 1 米。</p>
+<pre><code class="language-text">t           0     1     2     3     4     5
+墙组的盒子    [------------------]
+墙的交点                       ×
+叶片组的盒子     [---]
+叶片交点           ×
+</code></pre>
+<p>即便某个遍历实现习惯优先访问入口近的盒子，也不能由此推出三角形按距离报告。它还有可能更新当前最近距离，直接剪掉后面不再可能改进答案的部分。于是“收集所有候选排序”和“让硬件返回最近命中”在工作量和可观察到的过程上都不一样。</p>
+<h3 id="shadow-rays-s4">第一个被接受的交点</h3>
+<p>把墙搬到灯后面。这次要是仍然有影子，我会先检查 <code>TMax</code>。方向归一化后，到点光源的距离就是一个很自然的上界，还得给端点留一点数值余量。</p>
+<p>然后看叶子。把叶片当成一整个不透明矩形，当然会留下矩形阴影。对需要做裁剪的候选，材质路径可以插值 UV，采样透明度，在孔洞处执行 <code>IgnoreHit()</code>，继续遍历。若实例或射线标记强制它按不透明处理，这段测试就可能被跳过。</p>
+<p>用伪代码把两个动作分开写，意思就很直观。</p>
+<pre><code class="language-text">候选落在孔洞里    → 忽略，继续找
+候选确认不透光    → 遮挡成立，允许结束
+查完整段都没挡住  → 这一个灯光样本可见
+</code></pre>
+<p>DXR 里可以用 <code>RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH</code> 提前结束搜索。是否需要 Closest Hit 还取决于命中结果怎样写回。比如把载荷预置为遮挡，只在 Miss 里改成可见，就可以省掉专门写遮挡值的 Closest Hit。</p>
+<h3 id="shadow-rays-s5">三个看起来都在省时间的开关</h3>
+<p>我把它们拆成三道互不等价的判断。以下讨论 DXR 管线式追踪的三角形，假定没有额外的实例覆盖和矛盾标记。</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>标记</th>
+<th>改变了哪一件事</th>
+<th>用错时容易看到什么</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>RAY_FLAG_FORCE_OPAQUE</code></td>
+<td>候选按不透明处理，跳过通常的材质裁剪判定</td>
+<td>叶子的孔洞也挡光</td>
+</tr>
+<tr>
+<td><code>RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH</code></td>
+<td>一旦有被接受的交点，就允许结束搜索</td>
+<td>拿到的遮挡距离未必最近</td>
+</tr>
+<tr>
+<td><code>RAY_FLAG_SKIP_CLOSEST_HIT_SHADER</code></td>
+<td>有命中也省掉最终的 Closest Hit 调用</td>
+<td>依赖这一阶段才写的载荷没有更新</td>
+</tr>
+</tbody></table></div>
+<p>把墙撤掉，在叶子上挖个孔。掩码包含这片叶子，几何标为需做非不透明测试。先只开提前结束，射线落到孔洞，Any Hit 选择忽略，此时还没有被接受的交点，仍能走到 Miss。把强制不透明也开上，这次就有可能直接接受矩形，灯被挡了。最后只改成跳过 Closest Hit，如果调用前没初始化结果、又指望它来写，最后读到的内容就没有意义。</p>
+<p>我会用一段很短的调用约定来记住最后这一点。</p>
+<pre><code class="language-hlsl">// 这里只需要一个二值结果
+VisibilityPayload p;
+p.visible = 0;
+TraceRay(scene, flags, lightMask, slot, stride, missSlot, ray, p);
+return p.visible;
+
+// 对应的 Miss 程序只做这件事
+// p.visible = 1;
+</code></pre>
+<p>这个约定要求实际选中的 Miss 记录正确，候选裁剪也必须仍然生效。换成 Inline RayQuery 时，循环完成后有 CommittedStatus 可以直接检查，不用再借一个 Miss 程序翻这个位。</p>
+<h3 id="shadow-rays-s6">调 TMin 和沿法线推起点差了多少</h3>
+<p>把桌子看成 z=0 平面。深度重建误差让起点落到 z=−0.001 米。朝灯的单位向量几乎平行于桌面，z 分量只有 0.01。射线要走 0.1 米才能重新穿出桌面。TMin 设为 0.002 米，这个错误交点仍在区间内。</p>
+<div class="equation"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><msub><mi>t</mi><mrow><mi mathvariant="normal">s</mi><mi mathvariant="normal">e</mi><mi mathvariant="normal">l</mi><mi mathvariant="normal">f</mi></mrow></msub><mo>=</mo><mfrac><mi>ϵ</mi><mrow><mi>n</mi><mo>⋅</mo><mi>ω</mi></mrow></mfrac></mrow><annotation encoding="application/x-tex">t_{\rm self}=\frac{\epsilon}{n\cdot\omega}</annotation></semantics></math></span></div>
+<p>对这个小例子，沿几何法线把起点抬高 0.002 米就能回到正面。要靠沿射线跳过同样的法向高度，得多走 0.2 米。角度越掠射，区别越明显。这也是我不愿意看到一片黑纹就把 TMin 乘十的原因。抬得太高，贴地的椅腿也会被越过去，接触处反而漏光。</p>
+<p>法线选哪条也有讲究。法线贴图能把着色法线扭向侧面，真实三角形仍在原来的位置。用那条扭过的方向偏移，极端情况下会把起点推到几何另一边。检查时先画几何法线、着色法线和发射方向，确认希望起点在哪一侧，双面材质尤其如此。</p>
+<p>点光的终点也要重算。把起点从 P 推到 P′ 后，重新用灯的位置 L 减 P′ 得向量，长度是新的距离。归一化以后给 TMax 留端点余量。无限远的方向光没有这个几何终点，工程里通常由追踪范围或场景范围给一个上界。把点光也照着方向光那样一直追下去，就会重现灯后面那堵墙的错误。</p>
+<h3 id="shadow-rays-s7">练习，保留树影，去掉卡通角色脸上的一部分自阴影</h3>
+<p>以前记自定义 Toon 投影时，我写过一句“碰到自己就 IgnoreHit”。隔几个月再看，连“自己”指谁都说不清。把情形摆得具体一点。两个人并肩站在树下，甲的刘海不想给甲的脸投影，帽檐仍然要投，乙的手挡到甲脸前也要暗下来。把甲整个模型的 Cast Shadow 关掉，当然做不到。</p>
+<p>先把“灯从哪里被挡住”改成一张接收者和投影者的关系表。这里只演示自己定义的效果规则。</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>起点 P</th>
+<th>射线当前遇到的表面</th>
+<th>应做的事</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>甲的脸</td>
+<td>甲的刘海</td>
+<td>忽略，继续走</td>
+</tr>
+<tr>
+<td>甲的脸</td>
+<td>甲的帽檐</td>
+<td>保留这次遮挡</td>
+</tr>
+<tr>
+<td>甲的脸</td>
+<td>乙的刘海</td>
+<td>保留这次遮挡</td>
+</tr>
+<tr>
+<td>甲的衣服</td>
+<td>甲的刘海</td>
+<td>保留这次遮挡</td>
+</tr>
+<tr>
+<td>甲的脸</td>
+<td>树叶</td>
+<td>按叶片本来的透明度判断</td>
+</tr>
+</tbody></table></div>
+<p>只有第一行要改。把起点沿法线推远一点，碰巧越过刘海的时候，也可能越过乙的手。第一行和另外四行差在对象身份与部位，跟距离没有固定关系。</p>
+<h4>起点的信息怎么带到另一个三角形上</h4>
+<p>从甲的脸发出射线，走到一片头发的 Any Hit，当前实例和几何提供的是头发的信息。若到那里才去问“我是哪张脸发出来的”，已经晚了。得在 RayGen 取主表面的时候就把接收者身份记好。</p>
+<p>我在纸上给甲编 17 号，乙编 23 号，脸的分区号为 2，刘海为 5。先给相机可见的角色部分写一张小的身份图，沿用主视图深度关系。P 读出 (17,2)。把这两个值跟着射线往后传。遇到候选时，用候选自己的实例信息和材质分区，取出另一对编号。下面只写专门的豁免条件，其余候选仍按原材质判断。</p>
+<pre><code class="language-hlsl">bool SkipForFace(Receiver r, Candidate c)
+{
+    return r.valid &amp;&amp; c.valid
+        &amp;&amp; r.objectID == c.objectID
+        &amp;&amp; r.part == Face &amp;&amp; c.part == Fringe;
+}
+</code></pre>
+<p>第一关先查身份图。甲和乙共用同一件网格、同一张头发贴图，不能把材质 ID 当角色 ID。分区信息可以由段或 ID 贴图给，人物身份还需要实例一侧提供。若一个人物拆成头、衣服和头发三个组件，直接比较组件编号又会漏掉本来属于同一人的部件。要为这条规则选一个两边都认得的稳定编号。</p>
+<p>第二关是当前像素从哪儿取 ID。ID 为 17 和 23 的两个像素一平均会得到 20，可能恰好是第三个人。即便只存了 8 位，用双线性过滤把整数当颜色读也很危险。降分辨率追踪要让起点深度、法线和编号指向同一个主图像素。角色轮廓上，最怕拿到甲的深度和背景的 ID。</p>
+<p>第三关是命中程序有没有被执行。先前那条快捷遮挡路径可能给不透明段用了通用命中组，也可能直接强制候选不透明。即使把 <code>SkipForFace</code> 写得再仔细，程序都没进，结果仍是一整块黑。需要特殊判断的那一类段，要连几何的透明性分类、实例与射线的覆盖标记、阴影槽实际绑定的程序一起核对。修改载荷还得让调用两侧布局、管线允许的大小匹配。</p>
+<h4>只看脸亮了，怎么知道做对了</h4>
+<p>先把刘海留在原处，顺着同一条灯光方向，在它后面再放一片不透明的树叶。没有树叶时，忽略刘海后走到 Miss，脸亮。加上树叶后，仍然忽略刘海，但这一次树叶要把脸挡暗。若两次都亮，可能把“跳过这个候选”写成了“这条射线可见”。这两种结果在只有一层头发的测试里根本分不出来。</p>
+<p>回到 UE，要决定需不需要新增 Shading Model，可以先问自己改到了哪一步。若只想把连续的受光强度压成几档，着色时就有机会做。若想区分同一张脸上两种来源的阴影，单通道遮挡图算完时身份已经丢了。把 0 映射得再漂亮，也分不清这个 0 来自树叶还是刘海。这个练习里需要的最少信息，恰好来自前后两个表面。</p>
+<h3 id="shadow-rays-s8">光源有面积以后</h3>
+<p>从桌上一点朝窗外的面光源取四个点，三条线被窗框挡住，一条畅通。等权的可见性平均是 0.25。只要每一条线检查的是二值遮挡，各自还是可以提前结束。半影来自不同采样点的结果不一样。</p>
+<p>在 UE 里读 <code>RenderRayTracingShadows</code> 时，我会把遮挡结果和最后的场景颜色分开。遮挡图正确，最后画面却发亮，就沿着降噪、上采样和光照合成继续找。只有原始射线结果就错了，才回头检查实例掩码、裁剪和射线区间。这个顺序比盯着最终画面的亮斑猜要快。</p>
+<h3 id="shadow-rays-s9">可见率是 1/4，光照也一定是 1/4 吗</h3>
+<p>给四个采样位置排个号。等面积、同样发光，仍然有可能因为距离和角度不同，对桌面贡献不同。先把无遮挡时每个采样的贡献算好，假设分别是 8、4、2、2，采用同一套归一化。</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>透过窗框的点</th>
+<th align="right">可见样本比例</th>
+<th align="right">实际留下的光占无遮挡总光的比例</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>第一个</td>
+<td align="right">1/4</td>
+<td align="right">8/16</td>
+</tr>
+<tr>
+<td>第二个</td>
+<td align="right">1/4</td>
+<td align="right">4/16</td>
+</tr>
+<tr>
+<td>第四个</td>
+<td align="right">1/4</td>
+<td align="right">2/16</td>
+</tr>
+</tbody></table></div>
+<p>可见率这张图三种情况都一样。若把可见率乘到同一个无遮挡积分结果上，第一种偏暗，最后一种偏亮。实时渲染里看见一张灰度 Shadow Mask，我会先去看它怎样定义、跟哪种灯光计算配套。离灯很远，角度和距离差别小时，这种近似往往更好。</p>
+<p>另一个好算的量是噪声。理想化地把可见性当成独立的 0、1 随机变量，期望为 p，N 条独立等权射线平均值的方差为</p>
+<div class="equation"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><mrow><mi mathvariant="normal">V</mi><mi mathvariant="normal">a</mi><mi mathvariant="normal">r</mi></mrow><mo stretchy="false">(</mo><mover accent="true"><mi>V</mi><mo>ˉ</mo></mover><mo stretchy="false">)</mo><mo>=</mo><mfrac><mrow><mi>p</mi><mo stretchy="false">(</mo><mn>1</mn><mo>−</mo><mi>p</mi><mo stretchy="false">)</mo></mrow><mi>N</mi></mfrac><mi mathvariant="normal">.</mi></mrow><annotation encoding="application/x-tex">{\rm Var}(\bar V)=\frac{p(1-p)}{N}.</annotation></semantics></math></span></div>
+<p>全亮、全暗都很稳定，正好一半被挡时最麻烦。p=0.5，1 条的标准差为 0.5，4 条降到 0.25，再降一半要 16 条。把一张半分辨率的阴影图放大，恰好在窗框边缘轮流采到亮面和暗面，还会叠加位置采样的误差。增加同一错误起点上的射线数，修不好起点跳到窗框另一边的问题。</p>
+<h3 id="shadow-rays-s10">去 UE 里把两种距离输出找出来</h3>
+<p>在 <code>RayTracingShadows.cpp</code> 里找 <code>FOcclusionRGS</code> 和 <code>FOcclusionCS</code>，两个入口可以指到同一份 <code>RayTracingOcclusionRGS.usf</code>，一个走 RayGen，一个走计算路径。CPU 端还有光源类型、是否多样本、透射和降噪输出等排列。只打开这个文件搜到某个标记，还要确定它所在的分支确实编进了当前的 Shader。</p>
+<p>看 <code>DIM_DENOISER_OUTPUT</code> 对输出部分的控制，就能明白前面第二道题为什么值得单独问。在我读的版本中，一条路径会把 Shadow 和 ClosestRayDistance 等放进遮挡纹理。另一条路径单独写距离 UAV，有命中时用距离和除以命中次数。打了射线却全没命中、以及根本没有有效射线，也可以用不同的约定值来区分。</p>
+<p>假设四条射线里两条打到东西，两条飞出去，记录到的距离分别为 1 米和 3 米。最近值是 1，命中平均值是 2。把两次未命中当成零，再除以四也得到 1，数值碰巧相同，含义已经错了。把第二个距离改成 7 米再测，三个答案就变成了 1、4、2。读降噪输入时这个例子比一堵所有距离都相同的墙好用得多。</p>
+<h3 id="shadow-rays-s11">顺手把 RTAO 放在旁边比一次</h3>
+<p><code>RayTracingAmbientOcclusionRGS.usf</code> 里同样能看到法线、射线范围、遮挡和命中距离，但这次不用瞄准一盏灯。理想化的环境可达性可以写成</p>
+<div class="equation"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><mi>A</mi><mo stretchy="false">(</mo><mi>P</mi><mo stretchy="false">)</mo><mo>=</mo><mfrac><mn>1</mn><mi>π</mi></mfrac><msub><mo>∫</mo><msup><mi mathvariant="normal">Ω</mi><mo>+</mo></msup></msub><mi>V</mi><mo stretchy="false">(</mo><mi>P</mi><mo separator="true">,</mo><mi>ω</mi><mo separator="true">,</mo><mi>r</mi><mo stretchy="false">)</mo><mi>max</mi><mo>⁡</mo><mo stretchy="false">(</mo><mn>0</mn><mo separator="true">,</mo><mi>n</mi><mo>⋅</mo><mi>ω</mi><mo stretchy="false">)</mo><mtext> </mtext><mi>d</mi><mi>ω</mi><mi mathvariant="normal">.</mi></mrow><annotation encoding="application/x-tex">A(P)=\frac1\pi\int_{\Omega^+} V(P,\omega,r)\max(0,n\cdot\omega)\,d\omega.</annotation></semantics></math></span></div>
+<p>按余弦分布抽方向，密度就是 cosθ/π。方向分布和积分中的这一项相消，在这个简化模型里直接平均每条射线的可见性就够了。若使用均匀半球密度，每条的权重就要变成 2cosθ。具体着色器还可能处理法线有效性、距离衰减和权重保护。</p>
+<p>在桌下放个抽屉，窗外的灯只照桌面，朝灯那条线可能完全不受影响。可桌下某个点能看到的半球变小了，AO 会变暗。到这里再把第一篇的地板反射放回来，三种效果都在问同一份几何场景，发射方向、终止条件和要带回来的量已经很不一样了。</p>
+<h3 id="shadow-rays-s12">延伸阅读</h3>
+<ul>
+<li><a href="https://microsoft.github.io/DirectX-Specs/d3d/Raytracing.html#any-hit-shaders">Microsoft · Any Hit Shader</a></li>
+<li><a href="https://dev.epicgames.com/documentation/en-us/unreal-engine/hardware-ray-tracing-in-unreal-engine">Epic · 硬件光线追踪与阴影</a></li>
+</ul>
+</section>
+        <div class="neighbors"><a href="../series-lumen/" rel="next"><small>下一篇 →</small>UE5 Lumen</a></div>
+      </article>
+    </div>
+  </main>
+  <footer><a href="../../#articles">← 全部学习笔记</a><a href="#top">回到顶部 ↑</a></footer>
+</body>
+</html>

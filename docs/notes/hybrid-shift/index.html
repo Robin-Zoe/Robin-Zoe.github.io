@@ -11,8 +11,8 @@
   <link rel="canonical" href="https://robin-zoe.github.io/notes/hybrid-shift/">
   <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2040%2040%22%20fill%3D%22none%22%3E%0A%20%20%3Cg%20stroke%3D%22%23bb522e%22%20stroke-linejoin%3D%22round%22%20stroke-linecap%3D%22round%22%20stroke-width%3D%222.2%22%3E%0A%20%20%20%20%3Cpath%20d%3D%22m20%202%2017%2010-17%2010L3%2012Z%22%20fill%3D%22%23bb522e%22%20fill-opacity%3D%22.09%22%2F%3E%0A%20%20%20%20%3Cpath%20d%3D%22m3%2020%2017%2010%2017-10M3%2028l17%2010%2017-10%22%2F%3E%0A%20%20%20%20%3Cpath%20d%3D%22M20%202v20m-8.5-5%2017-10%22%2F%3E%0A%20%20%3C%2Fg%3E%0A%3C%2Fsvg%3E%0A">
   <script>try{if(localStorage.getItem('zoe-skin')==='dark')document.documentElement.dataset.skin='dark'}catch{}</script>
-  <link rel="stylesheet" href="../reader.css">
-  <script src="../reader.js" defer></script>
+  <link rel="stylesheet" href="../reader.css?v=2">
+  <script src="../reader.js?v=2" defer></script>
 </head>
 <body>
   <header><a class="brand" href="../../" aria-label="Zoe 主页"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" fill="none">
@@ -26,7 +26,7 @@ Zoe</a>
     <a href="../../#articles">学习笔记</a><button id="skin" type="button">深色模式</button></header>
   <main>
     <div class="hero">
-      <div><div class="byline">Zoe <span>/</span> <time datetime="2026-10-18">2026.10.18</time></div>
+      <div><div class="byline">Zoe <span>/</span> <time datetime="2026-10-18">2026.10.18</time><a class="volume-link" href="../series-restir/#hybrid-shift">连读本系列 ↗</a></div>
         <h1><span>ReSTIR 原理学习笔记（四）</span>Path Tracing 里怎样复用一条路径</h1></div>
       <svg viewBox="0 0 300 200" aria-hidden="true" stroke="currentColor" stroke-width="1.2" fill="none" stroke-linejoin="round">
     <pattern id="dots-3" width="12" height="12" patternUnits="userSpaceOnUse"><circle cx="6" cy="6" r=".7" stroke="none" fill="currentColor" opacity=".22"/></pattern>
@@ -40,17 +40,53 @@ Zoe</a>
    <circle cx="39" cy="35" r="3.4" fill="var(--accent)" stroke="none"/><circle cx="87" cy="68" r="3.4" fill="var(--accent)" stroke="none"/><circle cx="120" cy="168" r="3.4" fill="var(--accent)" stroke="none"/><circle cx="174" cy="96" r="3.4" fill="var(--accent)" stroke="none"/><circle cx="220" cy="143" r="3.4" fill="var(--accent)" stroke="none"/><circle cx="247" cy="47" r="3.4" fill="var(--accent)" stroke="none"/></svg>
     </div>
     <div class="layout">
-      <aside><nav aria-label="本文目录"><span>本文目录</span><a href="#s1">GI 可以从一个二次点说起</a><a href="#s2">镜面顶点不能随便接</a><a href="#s3">在中间找一个接头</a><a href="#s4">一条路径真要存下每个顶点吗</a><a href="#s5">延伸阅读</a></nav></aside>
+      <aside>
+        <button id="tocSwitch" type="button" aria-expanded="false" aria-controls="toc">本文目录<span aria-hidden="true">＋</span></button>
+        <nav id="toc" aria-label="本文目录"><span>本文目录</span><a href="#s1">GI 可以从一个二次点说起</a><a href="#s2">镜面顶点不能随便接</a><a href="#s3">把同一个随机数送给两块地砖</a><a href="#s4">在中间找一个接头</a><a href="#s5">为什么要费劲限制只在一处重连</a><a href="#s6">一条路径真要存下每个顶点吗</a><a href="#s7">沿着一次空间复用读回去</a><a href="#s8">如果只给一帧的时间，哪些地方会变贵</a><a href="#s9">延伸阅读</a></nav>
+      </aside>
       <article><p>现在有两块紧挨着的地砖。A 是哑光的，B 像镜子一样光滑。A 抽到一条很漂亮的路径，先打到墙上一个被太阳晒亮的点，再把光带回相机。</p>
 <p>如果想把这个样本给 B，最省事的办法是从 B 连到同一个墙面点。可站在相机的位置看，B 这块镜子明明应该映出天花板。连得上墙，不等于光能沿这条路反射进相机。</p>
+<p>我先把问题写得再具体一点。原来的像素能看到一块粗糙金属，光从走廊尽头的小窗户进来，碰到白墙，再落到金属上。白墙上只有一小块地方被太阳直接照到。现在相机往右转了一点，金属上的高光位置也变了。我想留住的是那一小块受光区域。到底应该记下射线的方向、随机数、白墙上的世界坐标，还是沿途算好的光照？</p>
+<p>有个办法能把这四个答案各自的用处区分开。画两张一模一样的图，第一张擦掉墙以前的线，第二张擦掉墙以后的线。试着只用剩下的半张图，把另一半画回来。</p>
 <h2 id="s1">GI 可以从一个二次点说起</h2>
 <p>把可见表面记成 A，第二个交点记成 Q。常见的 ReSTIR GI 实现会记录 Q 的位置、法线，以及从 Q 返回的辐亮度等信息。邻居 B 想用它时，可以构造新的方向 B→Q，重新评价 B 的材质响应与几何关系。</p>
 <p>这里藏着两个不同的假设。B 到 Q 之间有没有新遮挡？Q 朝 A 的出射光换成朝 B 的方向后，还能不能沿用？一面漫反射白墙对方向没那么敏感。换成玻璃展柜，第二个问题就很棘手。为新连接打一条阴影射线只能回答第一个。</p>
+<h3>先限在只有一次间接反射的场景里</h3>
+<p>若墙是理想漫反射，在 Q 处从 A 看和从 B 看，墙自身向外送出的辐亮度相同，前提是墙面照明和材质都没变。我可以保存这一份量，把接收点自己的材质留到最后。按方向积分，忽略发射项，把新连接上的贡献因子写成</p>
+<div class="equation"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><msub><mi>F</mi><mi>B</mi></msub><mo stretchy="false">(</mo><mi>Q</mi><mo stretchy="false">)</mo><mo>=</mo><msub><mi>L</mi><mi>o</mi></msub><mo stretchy="false">(</mo><mi>Q</mi><mo>→</mo><mi>B</mi><mo stretchy="false">)</mo><mtext> </mtext><mi>V</mi><mo stretchy="false">(</mo><mi>B</mi><mo separator="true">,</mo><mi>Q</mi><mo stretchy="false">)</mo><mtext> </mtext><msub><mi>f</mi><mi>B</mi></msub><mo stretchy="false">(</mo><msub><mi>ω</mi><mrow><mi>B</mi><mi>Q</mi></mrow></msub><mo separator="true">,</mo><msub><mi>ω</mi><mi>o</mi></msub><mo stretchy="false">)</mo><mtext> </mtext><mi mathvariant="normal">∣</mi><msub><mi>n</mi><mi>B</mi></msub><mo>⋅</mo><msub><mi>ω</mi><mrow><mi>B</mi><mi>Q</mi></mrow></msub><mi mathvariant="normal">∣</mi><mi mathvariant="normal">.</mi></mrow><annotation encoding="application/x-tex">F_B(Q)= L_o(Q\to B)\,
+ V(B,Q)\, f_B(\omega_{BQ},\omega_o)\,
+ |n_B\cdot\omega_{BQ}|.</annotation></semantics></math></span></div>
+<p>若 Q 是漆面，换了出射方向，第一项也会变。若保存的只有 Q 朝 A 的最终 RGB，B 查到相同的 Q 还不够。若 Q 和 B 之间多了一张椅背，第二项变了。若 A 是地毯、B 是同平面的抛光地砖，后两项会变。这三处出错在屏幕上都可能表现为高光粘在原位。</p>
+<p>下面分两件事。已经找到 Q，怎样让它在 B 的抽样域中仍有正确的权重？怎样让 Q 到 B 这条新路径满足材质和几何约束？前者在上一篇做了面积换元，后者才是我看 ReSTIR PT 的起因。</p>
+<h3>把路径的积分变量换掉</h3>
+<p>假如一条路径有三个可以散射的表面点，沿射线走，可以用每一步采出来的局部方向表示它。也可以在每个表面直接记下一个点。把方向换成有限表面上的面积，连接两端的余弦和距离就会写进几何项。</p>
+<div class="equation"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><mi>G</mi><mo stretchy="false">(</mo><mi>x</mi><mo separator="true">,</mo><mi>y</mi><mo stretchy="false">)</mo><mo>=</mo><mi>V</mi><mo stretchy="false">(</mo><mi>x</mi><mo separator="true">,</mo><mi>y</mi><mo stretchy="false">)</mo><mfrac><mrow><mi mathvariant="normal">∣</mi><msub><mi>n</mi><mi>x</mi></msub><mo>⋅</mo><msub><mi>ω</mi><mrow><mi>x</mi><mi>y</mi></mrow></msub><mi mathvariant="normal">∣</mi><mtext> </mtext><mi mathvariant="normal">∣</mi><msub><mi>n</mi><mi>y</mi></msub><mo>⋅</mo><msub><mi>ω</mi><mrow><mi>y</mi><mi>x</mi></mrow></msub><mi mathvariant="normal">∣</mi></mrow><mrow><mi mathvariant="normal">∥</mi><mi>x</mi><mo>−</mo><mi>y</mi><msup><mi mathvariant="normal">∥</mi><mn>2</mn></msup></mrow></mfrac><mi mathvariant="normal">.</mi></mrow><annotation encoding="application/x-tex">G(x,y)=V(x,y)
+\frac{|n_x\cdot\omega_{xy}|\,|n_y\cdot\omega_{yx}|}
+{\|x-y\|^2}.</annotation></semantics></math></span></div>
+<p>以眼睛已经看到 A 为起点，固定一条 A → Q → T → 灯 的路径。在面积表达里，从末端读回来，遇到一条边就有一个 G，遇到一个散射顶点就有该点在前后两条方向上的 BSDF。固定后半段，只把 A 移到 B，除了 B 的材质、第一条边的 G，还得改 Q 的一个方向。到 T 时，邻居仍是 Q 和灯，才有机会完整沿用。</p>
+<p>所以“缓存后半条路径的贡献”得问清是从哪一个乘号开始缓存。若把 Q 的出射响应也乘进缓存，改变起点后，旧的响应已经和后面的光混在一起了。直接除掉旧响应再乘新响应在旧值接近零时也不可靠。确定缓存边界比记整串符号有用。</p>
 <h2 id="s2">镜面顶点不能随便接</h2>
 <p>理想镜面的出射方向由入射方向和法线确定。把眼睛的位置、镜面位置定下来，下一段该往哪走也差不多定下来了。硬拉一条线去旧交点，落在允许方向以外，贡献为零。</p>
 <p>一个办法是把当时用来采样的随机数留下。到了 B，把同一串随机数交给 B 处的 BSDF 采样器，让它按自己的法线和材质重新选方向。即使随机数一样，生成的方向也可以不同。</p>
 <p>这样一直重放到最后，当然也可能错过原本很难找到的亮区。要保住那段好不容易找到的路径，得找一个合适的位置接上去。</p>
-<h2 id="s3">在中间找一个接头</h2>
+<h2 id="s3">把同一个随机数送给两块地砖</h2>
+<p>只看二维，为了方便手算，角度从镜面反射的中心方向量起。先人为定义一个简单的均匀波瓣。A 的中心是 20°，左右各宽 20°。B 的中心是 50°，左右各宽 2°。同一个随机数 u = 0.75，在这两个材质上分别得到</p>
+<div class="equation"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mtable rowspacing="0.25em" columnalign="right left" columnspacing="0em"><mtr><mtd><mstyle scriptlevel="0" displaystyle="true"><msub><mi>θ</mi><mi>A</mi></msub></mstyle></mtd><mtd><mstyle scriptlevel="0" displaystyle="true"><mrow><mrow></mrow><mo>=</mo><msup><mn>20</mn><mo>∘</mo></msup><mo>+</mo><mo stretchy="false">(</mo><mn>2</mn><mi>u</mi><mo>−</mo><mn>1</mn><mo stretchy="false">)</mo><mtext> </mtext><msup><mn>20</mn><mo>∘</mo></msup><mo>=</mo><msup><mn>30</mn><mo>∘</mo></msup></mrow></mstyle></mtd></mtr><mtr><mtd><mstyle scriptlevel="0" displaystyle="true"><msub><mi>θ</mi><mi>B</mi></msub></mstyle></mtd><mtd><mstyle scriptlevel="0" displaystyle="true"><mrow><mrow></mrow><mo>=</mo><msup><mn>50</mn><mo>∘</mo></msup><mo>+</mo><mo stretchy="false">(</mo><mn>2</mn><mi>u</mi><mo>−</mo><mn>1</mn><mo stretchy="false">)</mo><mtext> </mtext><msup><mn>2</mn><mo>∘</mo></msup><mo>=</mo><msup><mn>51</mn><mo>∘</mo></msup><mi mathvariant="normal">.</mi></mrow></mstyle></mtd></mtr></mtable><annotation encoding="application/x-tex">\begin{aligned}
+\theta_A&amp;=20^\circ+(2u-1)\,20^\circ=30^\circ\\
+\theta_B&amp;=50^\circ+(2u-1)\,2^\circ=51^\circ .
+\end{aligned}</annotation></semantics></math></span></div>
+<p>硬把 A 的 30° 交给 B，已经落在 B 允许的范围以外。把 u 交给 B，肯定落在 B 的波瓣里。这就是随机数重放能处理窄波瓣的原因。付出的代价是 51° 很可能撞到另一堵墙。上次好不容易找到的受光区域可能就在这一次重放里丢掉了。</p>
+<p>这里还能看出一个容易混的量。在随机数域做的是 u → u，Jacobian 为 1。在方向域看，40° 的范围被挤到 4°，角度映射的导数是 1/10。若重走时已经按 B 的新采样密度算了路径吞吐量，就不能再凭直觉把同一个 1/10 补一次。读实现前得知道它选了哪一组积分变量。</p>
+<h3>随机种子一样还不够</h3>
+<p>假设一次采样需要一个数来选镜面或漫反射，再取两个数挑方向，最后用一个数决定要不要继续。如果前面一个分支只消耗了两个数，后一个分支用了三个数，哪怕初始种子相同，第二跳开始读到的量也会错位。</p>
+<pre><code class="language-text">用途          选择波瓣      方向            继续？
+原路径           u0        u1, u2           u3
+跳过波瓣抽样      -         u0, u1           u2
+固定维度          -         u1, u2           u3
+</code></pre>
+<p>按维度索引随机数、为不同用途留独立的流，或者把需要回放的片段起始下标记下来，都能避免一部分问题。还有个更细的情况。即使用的确实是同一维随机数，B 的波瓣概率也许已经变了。重放会根据 B 的概率选择另一个波瓣，不能预设它一定命中同一个材质。</p>
+<p>在 <code>ReSTIRPTHybridShift.ush</code> 里从 <code>ComputeHybridShift</code> 往下看，可以找到用样本种子和索引恢复的随机上下文。路径采样函数还有来自别的上下文的随机量。所以“全部随机量从头照抄一遍”也不能当作这个分支逐行执行的描述。</p>
+<h2 id="s4">在中间找一个接头</h2>
 <p>我把一个带重连点的例子画成两行。相机到首个可见表面的那段省略了。</p>
 <pre><code class="language-text">来源路径      A  →  U   →  Q  →  T  →  灯
 目标路径      B  →  U′  →  Q  →  T  →  灯
@@ -58,7 +94,28 @@ Zoe</a>
 </code></pre>
 <p>从 B 出发重放前半段，射线实际打到 U′。在 U′ 停止随机延续，尝试连接旧路径上选定的 Q。这个新方向要在 U′ 处重新评价，连接边的几何、遮挡和换元因子也得处理。Q 后面那段才有机会继续用。</p>
 <p>我读到的 <code>ComputeHybridShift</code> 还会判断，新路径在对应的位置是否仍满足连接条件。原来是两个相距较远的粗糙表面，重放后变成贴在一起的两个点，或者中间多了一面镜子，直接套用旧权重就有问题。映射失败的候选可以得到零权重。</p>
-<h2 id="s4">一条路径真要存下每个顶点吗</h2>
+<h2 id="s5">为什么要费劲限制只在一处重连</h2>
+<p>原笔记里我给这里画了一个问号。明明路径上有两处都可以接回去，随便选一个最近的，为什么还要在目标路径上再检查一遍？</p>
+<p>从一个极端状况想。两条不同的来源路径分别绕过柱子的两侧，偏移时都把中间那几个点删了，改成 B 直连墙上的 Q。到了目标路径，已经没办法从 B → Q 看出这条样本原先从柱子哪一边绕过去。若拿一个只处理一一映射的换元公式去套，两份来源都认为自己负责了这块区域，分配就有问题。</p>
+<p>这里说的可逆是在选定的样本表示和映射规则下，可以从偏移后的记录按对应规则回到原来的样本。一般的积分也能处理多对一映射，但得把各个原像的概率算全，实际存下来的紧凑记录往往做不到。</p>
+<h3>在来源路径和目标路径各走一次判定</h3>
+<p>假定规则是从相机这头开始，找第一个满足条件的位置。A → U → Q 上，U 附近的反射很尖，不适合连接，于是记录选择了 Q。换成 B → U′ → Q 后，U′ 刚好落到一块石灰墙。若按同一套规则从 B 出发，现在第一个合格的位置变成了 U′，反向操作就不会再选择 Q。只保证 Q 仍然连得上，没检查前面是不是已经出现另一个合格点，仍有问题。</p>
+<p>我把这个条件分成两个问题来读。能不能在该停的地方停？会不会在到达它之前就停了？前一个很好理解。后一个对应到源码里那些看起来像重复判断的逻辑。</p>
+<pre><code class="language-text">从目标表面开始
+    按记录重放需要的前缀
+    若重放提前结束，检查是否与原来的末端事件一致
+    若预定的接点不可用，拒绝这次映射
+    若按反向规则会更早选中别的接点，也拒绝
+    重算连接边、接点响应、换元量和当前评分
+</code></pre>
+<p>上面的拒绝只针对这次尝试。把一个无效映射的权重设成零，不能单独证明整套估计无偏。其他来源怎样覆盖被拒绝的路径，MIS 的分配怎样变，仍要回到总估计式分析。</p>
+<h3>看懂 Rayfootprint 的量纲</h3>
+<p>在我读的版本里，普通表面重连分支会根据新方向算散射 PDF，再用接点法线和距离构造一个几何因子。假设采样密度按单位立体角给出，令 r 是从 U′ 到 Q 的距离，c 为 Q 端入射余弦的绝对值。换成面积密度以后，有</p>
+<div class="equation"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><msub><mi>p</mi><mi>A</mi></msub><mo stretchy="false">(</mo><mi>Q</mi><mo stretchy="false">)</mo><mo>=</mo><msub><mi>p</mi><mi>ω</mi></msub><mo stretchy="false">(</mo><msub><mi>ω</mi><mrow><msup><mi>U</mi><mo mathvariant="normal" lspace="0em" rspace="0em">′</mo></msup><mi>Q</mi></mrow></msub><mo stretchy="false">)</mo><mfrac><mi>c</mi><msup><mi>r</mi><mn>2</mn></msup></mfrac><mo separator="true">,</mo><mspace width="2em"/><msub><mi>A</mi><mrow><mi mathvariant="normal">f</mi><mi mathvariant="normal">o</mi><mi mathvariant="normal">o</mi><mi mathvariant="normal">t</mi><mi mathvariant="normal">p</mi><mi mathvariant="normal">r</mi><mi mathvariant="normal">i</mi><mi mathvariant="normal">n</mi><mi mathvariant="normal">t</mi></mrow></msub><mo>=</mo><mfrac><mn>1</mn><mrow><msub><mi>p</mi><mi>A</mi></msub><mo stretchy="false">(</mo><mi>Q</mi><mo stretchy="false">)</mo></mrow></mfrac><mi mathvariant="normal">.</mi></mrow><annotation encoding="application/x-tex">p_A(Q)=p_\omega(\omega_{U&#x27;Q})\frac{c}{r^2},\qquad
+A_{\rm footprint}=\frac{1}{p_A(Q)}.</annotation></semantics></math></span></div>
+<p>它的单位是面积。一个很窄的波瓣在近处会留下很小的覆盖范围，接点挪动一点，落到波瓣以外的可能性就很大。设 r = 2，c = 0.5，方向密度为 4，则面积密度为 0.5，倒数为 2。若距离减到 0.2，其他量不变，倒数一下子降到 0.02。两次方向都能连到同一张纸，数值条件却差了一百倍。</p>
+<p>再读 <code>FootprintThreshold</code>、<code>PdfThreshold</code> 和检查前一个点的那部分就有了直觉。代码还会区分路径的末端事件。近似镜面、很近的连接、灯面和无穷远环境不能一概按普通两个粗糙表面处理。上面的数字是便于理解单位的算例，实际阈值还要看版本和参数。</p>
+<h2 id="s6">一条路径真要存下每个顶点吗</h2>
 <p>在这份 NvRTX 实现里，翻开 <code>ReSTIRPTHybridShift.ush</code>，先认几个量就够了。</p>
 <div class="table-scroll"><table>
 <thead>
@@ -82,7 +139,48 @@ Zoe</a>
 </tbody></table></div>
 <p>紧凑记录省下了按像素保存整串顶点的带宽。代价是邻居拿到记录，还得真的去追踪前面几段。只要这条路径含有重放工作，一次邻域复用就不能按“读一张历史纹理”来估算开销。</p>
 <p>回到那两块地砖。B 要是沿镜面方向先看见天花板，就让它真的走到天花板，再问能不能从那里接回旧路径。需要保留的是那条有价值的光路中仍然成立的部分。</p>
-<h2 id="s5">延伸阅读</h2>
+<h2 id="s7">沿着一次空间复用读回去</h2>
+<p>我从 <code>ApplySpatialResamplingGI.usf</code> 的邻居循环开始看，比一上来就钻进路径追踪循环容易。外层关心一件事，邻居这张票到了当前表面，值多少分？函数名里有 GI，具体执行哪段代码还取决于编译分支。把 PT 路径打开以后，普通 GI 那条从邻居到本点的单边换元已经不够了。</p>
+<ol>
+<li>从邻居取出记录。保留一份当前表面，给重放过程用。重放可能让用于连接的起点变成新的中间点。</li>
+<li>进入 <code>ComputeHybridShift</code>，恢复随机序列和判断连接用的参数。若接点就在近处，可能不需要重放中间几跳。</li>
+<li>若记录中存在普通接点，用缓存的 <code>PartialJacobian</code> 和新边计算比值。这个缓存省下了把原先接点前的表面再完整存一份的开销。</li>
+<li>在适用的分支里，把重放累计的量与当前表面对样本的评价结合。传给选择过程时，还要考虑来源记录的 W、M 和映射造成的尺度变化。</li>
+<li>选完以后，某些 MIS 分支还得让当前赢家反过来访问邻居。这个方向的查询只为了评价分配权重，不能悄悄把赢家自己的路径状态永久改掉。</li>
+</ol>
+<p>最后一步有个很小的细节，能帮助判断自己是否读对了。搜 <code>BackupPartialJacobian</code>，看为什么要在调用前留一份，返回时再恢复。把路径从 A 搬到 B 真要留下来，下次应该从 B 这条边继续算。仅仅为了询问“如果放回 A 会怎样”，问完还要继续用 B 的记录。两处调用的目的不同，写回的寿命也就不同。</p>
+<h3>路径可能根本没有普通接点</h3>
+<p>沿着 <code>RcVertexLength</code> 与 <code>PathLength</code> 的比较去读，能把几种看起来相似的路径拆开。</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>记录表示的情况</th>
+<th>需要先确认的事情</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>前面是可重放的短段，后接普通表面</td>
+<td>到达的位置、正反向可连接性、几何项的变化</td>
+</tr>
+<tr>
+<td>重放一直走到末端</td>
+<td>路径长度和末端事件是否仍然匹配，有没有提前消失</td>
+</tr>
+<tr>
+<td>通过显式采灯接到光源</td>
+<td>恢复的是哪盏灯的哪个样本，新旧光源采样密度如何变化</td>
+</tr>
+<tr>
+<td>走到天空</td>
+<td>是否仍然沿允许的方向离开场景，不能假造一个有限距离套用点到点公式</td>
+</tr>
+</tbody></table></div>
+<p>比如显式从灯面抽到一点，原来记录的某个量可能是与灯的 PDF 有关的值。看到它占了 <code>PartialJacobian</code> 这个槽，不能直接把它解释成前面算的 c/r²。粗读时我会先把普通表面分支单独读完，再回头看特殊末端的编码。</p>
+<h2 id="s8">如果只给一帧的时间，哪些地方会变贵</h2>
+<p>考虑两个像素，各借四个邻居。第一个像素的四个记录都能直接接回表面，第二个像素的四个记录都要先重放两跳。光是恢复前段，后者就可能多八次延续追踪。还没有算检查连接、MIS 反向评价和最终着色。若前缀很早就失败，真实次数会变少。</p>
+<p>因此我不太愿意用“每像素最终只留下一个样本”估计 ReSTIR PT 的耗时。更有用的统计是借了几条记录、有多少条真的进入重放、各自走到哪一跳、什么原因被拒绝、最后哪一条留下来。若大量路径走完昂贵的前缀才发现不可逆，改进候选选择可能比继续增加邻居数有用。</p>
+<p>再试一个思考题。把两块地砖都换成哑光，照亮墙的阳光挪走。两边都可以很稳定地连回 Q，几何判断也全通过。还有亮斑吗？只要记录里保存着旧的照明，就仍有可能。到这里，接回哪条路径、给它多少票、何时重新评价路径上的光，才真正分开了。</p>
+<h2 id="s9">延伸阅读</h2>
 <ul>
 <li><a href="https://research.nvidia.com/publication/2022-07_generalized-resampled-importance-sampling-foundations-restir">Lin 等 · Generalized Resampled Importance Sampling，含 ReSTIR PT</a></li>
 <li><a href="https://github.com/NVIDIA-RTX/RTXDI">NVIDIA · RTXDI SDK</a></li>

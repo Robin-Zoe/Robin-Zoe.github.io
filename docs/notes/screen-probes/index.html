@@ -11,8 +11,8 @@
   <link rel="canonical" href="https://robin-zoe.github.io/notes/screen-probes/">
   <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2040%2040%22%20fill%3D%22none%22%3E%0A%20%20%3Cg%20stroke%3D%22%23bb522e%22%20stroke-linejoin%3D%22round%22%20stroke-linecap%3D%22round%22%20stroke-width%3D%222.2%22%3E%0A%20%20%20%20%3Cpath%20d%3D%22m20%202%2017%2010-17%2010L3%2012Z%22%20fill%3D%22%23bb522e%22%20fill-opacity%3D%22.09%22%2F%3E%0A%20%20%20%20%3Cpath%20d%3D%22m3%2020%2017%2010%2017-10M3%2028l17%2010%2017-10%22%2F%3E%0A%20%20%20%20%3Cpath%20d%3D%22M20%202v20m-8.5-5%2017-10%22%2F%3E%0A%20%20%3C%2Fg%3E%0A%3C%2Fsvg%3E%0A">
   <script>try{if(localStorage.getItem('zoe-skin')==='dark')document.documentElement.dataset.skin='dark'}catch{}</script>
-  <link rel="stylesheet" href="../reader.css">
-  <script src="../reader.js" defer></script>
+  <link rel="stylesheet" href="../reader.css?v=2">
+  <script src="../reader.js?v=2" defer></script>
 </head>
 <body>
   <header><a class="brand" href="../../" aria-label="Zoe 主页"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" fill="none">
@@ -26,7 +26,7 @@ Zoe</a>
     <a href="../../#articles">学习笔记</a><button id="skin" type="button">深色模式</button></header>
   <main>
     <div class="hero">
-      <div><div class="byline">Zoe <span>/</span> <time datetime="2026-01-11">2026.01.11</time></div>
+      <div><div class="byline">Zoe <span>/</span> <time datetime="2026-01-11">2026.01.11</time><a class="volume-link" href="../series-lumen/#screen-probes">连读本系列 ↗</a></div>
         <h1><span>UE5 Lumen 学习笔记（三）</span>Screen Probe 怎样还原每个像素的 GI</h1></div>
       <svg viewBox="0 0 300 200" aria-hidden="true" stroke="currentColor" stroke-width="1.2" fill="none" stroke-linejoin="round">
     <pattern id="dots-1" width="12" height="12" patternUnits="userSpaceOnUse"><circle cx="6" cy="6" r=".7" stroke="none" fill="currentColor" opacity=".22"/></pattern>
@@ -40,14 +40,62 @@ Zoe</a>
    <circle cx="151" cy="126" r="6" fill="var(--accent)" stroke="none"/></svg>
     </div>
     <div class="layout">
-      <aside><nav aria-label="本文目录"><span>本文目录</span><a href="#s1">一个分块里可能有两层表面</a><a href="#s2">每个起点往哪儿看</a><a href="#s3">从探针回到地板</a><a href="#s4">延伸阅读</a></nav></aside>
+      <aside>
+        <button id="tocSwitch" type="button" aria-expanded="false" aria-controls="toc">本文目录<span aria-hidden="true">＋</span></button>
+        <nav id="toc" aria-label="本文目录"><span>本文目录</span><a href="#s1">一个分块里可能有两层表面</a><a href="#s2">先算几张图的大小</a><a href="#s3">桌子挡住一半时，谁来决定补点</a><a href="#s4">每个起点往哪儿看</a><a href="#s5">同一颗探针，为什么会有两张 PDF</a><a href="#s6">哪些射线真的走到了场景中</a><a href="#s7">追踪方向和最后的小图还隔着一层</a><a href="#s8">从探针回到地板</a><a href="#s9">给桌沿下面的那个像素算一次权重</a><a href="#s10">最后的像素为什么还会抖</a><a href="#s11">延伸阅读</a></nav>
+      </aside>
       <article><p>把镜头放低，让桌沿从画面中间穿过。桌沿上方是被太阳晒亮的桌面，下方是阴影里的地板。屏幕上只差一个像素，放回房间里，两个点可能差了一米。</p>
 <p>按固定间隔在屏幕上放探针，正好有一个落在桌面上。它周围那一小块地板该怎么办？</p>
+<p>这篇想搞懂一件具体的事。假设屏幕有两百万个像素，探针只有几千个，最后那张铺满屏幕的间接光是怎么来的？为此我把笔记里混在一起的三张方格纸拆开了。</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>方格纸上的一个格子</th>
+<th>格子里记什么</th>
+<th>横着走一步</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>屏幕</td>
+<td>一个像素的深度、材质等</td>
+<td>走到相邻像素</td>
+</tr>
+<tr>
+<td>探针图集的布局</td>
+<td>一颗探针的起点等属性</td>
+<td>换一个起点</td>
+</tr>
+<tr>
+<td>单颗探针内部的小图</td>
+<td>一个方向或一块方向区域的来光</td>
+<td>从原地转过一个角度</td>
+</tr>
+</tbody></table></div>
+<p>第三张纸又铺在第二张纸上。输入同样是 int2，含义可以差得很远。下面沿 UE 的 Screen Probe Gather 这一路跟，其他 Final Gather 实现先搁在一边。</p>
 <h2 id="s1">一个分块里可能有两层表面</h2>
 <p>读 <code>RenderLumenScreenProbeGather</code>，我先暂时跳过光追部分，只看生成了多少个起点。</p>
 <p>均匀探针按屏幕分块铺开，从选中的像素获得表面位置。拿 16 × 16 的分块打个比方，如果这个分块几乎全是地板，一个探针就能给周围许多像素提供信息。一旦桌沿横穿分块，地板像素和这个探针的深度关系就不对了。</p>
 <p>自适应放置会再检查一些候选位置。已有探针不能很好代表那里的表面，就有机会补一个。它有自己的分配预算，遮挡边界特别密时，不能指望每一条桌腿都分到一个专用探针。</p>
-<h2 id="s2">每个起点往哪儿看</h2>
+<h2 id="s2">先算几张图的大小</h2>
+<p>假设视图是 1920 × 1080，DownsampleFactor 取 16。横向 120 列，纵向 67.5 行，要向上取整为 68 行，乘完是 8160 个均匀探针位置。最后一行只有半块有效画面。再假定每个有效探针按 8 × 8 组织追踪方向，在没加自适应探针、也没扣掉无效探针之前，方向槽就有 522240 个。</p>
+<pre><code class="language-text">第 (12, 7) 块，块的左上角在视图内 (192, 112)
+若这次取点偏移为 (5, 9)，落在视图内 (197, 121)
+若 ViewRectMin 是 (32, 8)，读取深度的位置还要加上它
+方向槽 (3, 6) 在紧密排列的 8 × 8 小图里是 (99, 62)
+</code></pre>
+<p>最后一行是 12 × 8 + 3 和 7 × 8 + 6。这个数拿去读主深度就彻底跑偏了。实现里还可能有额外行、补边、降采样和不同的 Gather 分辨率，实际资源大小要用绑定参数核对。方向槽数也不能直接报成硬件光追次数，后面还要经过屏幕追踪和压缩。</p>
+<p>在 <code>LumenScreenProbeGather.usf</code> 里搜 <code>GetScreenTileJitter</code>，均匀探针从 Tile 坐标还原到屏幕时会加上本次取点偏移。为什么后面从屏幕往回找探针的时候又出现它？把上面的 (197,121) 代回去，先减 (5,9) 再除以 16，正好回到 (12,7)。如果只在放置时加，回读时仍把探针当成在格子中心，整张插值网格就错开了。</p>
+<h2 id="s3">桌子挡住一半时，谁来决定补点</h2>
+<p>拿一个只剩 4 × 4 个采样位置的小示意。D 是桌面，F 是地板，星号标出原来的均匀探针。</p>
+<pre><code class="language-text"> D   D   D   D
+ D   D*  D   D
+ D   D   F   F
+ D   F   F   F
+</code></pre>
+<p>一个直觉做法是每个块检测最远和最近深度，差大就补。但镜头压得很低时，一整片平整的地板在视线方向也能拉开很大的深度差。更合适的问题是，以右下角 F 为接收点，它能从附近现成的探针拿到多少可靠的权重？</p>
+<p>在我读的版本里，CPU 这边从 <code>UniformPlacement</code> 往下，能找到 <code>AdaptivePlacementMark</code>、<code>AdaptivePlacementSpawn</code>，之后还有 <code>SetupAdaptiveProbeIndirectArgs</code>。前面决定哪些位置需要额外表示，后面把真正分到位置的探针数交给接下来的工作。打开一帧 GPU 事件时，要分清候选位置数、申请成功数、给最坏情况预留的图集空间。</p>
+<p>自适应数据怎么找回来也挺有意思。用 <code>ScreenTileAdaptiveProbeHeader</code> 找某块有几个额外候选，从 <code>ScreenTileAdaptiveProbeIndices</code> 找它们的编号。平铺索引要越过前面的均匀区。假设均匀区是刚才的 8160 个，某个自适应探针的相对编号是 3，它的全局探针编号就是 8163。用屏幕块编号去反算它的位置会落在奇怪的地方，所以还得读它实际选中的屏幕坐标。</p>
+<h2 id="s4">每个起点往哪儿看</h2>
 <p>想象在探针上放一台能看到四周的相机，把每个方向的来光记到一张小图里。这张小图的坐标表示方向，所以相邻两个纹素可能看到窗户的两侧，而隔壁探针的同一个纹素，看到的又可能是窗外和墙壁。</p>
 <p>重要性采样会把更多机会留给材质响应大、或者历史上来光较强的方向。举例说，房间里只有上方一小扇天窗很亮，如果十几条射线全打在暗墙上，估计值就会偏暗。增加天窗方向的抽样机会，还要让估计过程考虑这个方向被抽到的概率。</p>
 <pre><code class="language-text">屏幕上的点 P
@@ -56,12 +104,115 @@ Zoe</a>
   └─ 方向 3 → 视野外，交给后续追踪
 </code></pre>
 <p><code>TraceScreenProbes</code> 做完后，读到的仍是探针上的追踪结果。此时给每个像素查一个最近探针，桌沿附近很快就会出现一圈错误的颜色。</p>
-<h2 id="s3">从探针回到地板</h2>
+<h2 id="s5">同一颗探针，为什么会有两张 PDF</h2>
+<p>顺着 <code>LumenScreenProbeImportanceSampling.cpp</code>，我先看到 <code>ComputeBRDF_PDF</code>，然后又有 <code>ComputeLightingPDF</code>。把桌子换成一块磨砂板，想象上方有四个方向，光照和材质响应分开写。</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>方向</th>
+<th align="right">来光</th>
+<th align="right">材质响应和投影合在一起</th>
+<th align="right">相乘</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>A 正对一扇亮窗</td>
+<td align="right">40</td>
+<td align="right">0.02</td>
+<td align="right">0.8</td>
+</tr>
+<tr>
+<td>B 天花板</td>
+<td align="right">4</td>
+<td align="right">0.6</td>
+<td align="right">2.4</td>
+</tr>
+<tr>
+<td>C 墙</td>
+<td align="right">1</td>
+<td align="right">0.3</td>
+<td align="right">0.3</td>
+</tr>
+<tr>
+<td>D 桌下</td>
+<td align="right">0.5</td>
+<td align="right">0.08</td>
+<td align="right">0.04</td>
+</tr>
+</tbody></table></div>
+<p>只按入射光分，A 拿走将近九成机会。只看材质，又可能错过窗户。真正想多算几次的是右边那一列大的方向。假定每格等立体角，求和是 3.54，理想分配里 B 的比例约为 68%。麻烦在于还没追踪，怎么知道右边的数是多少？</p>
+<p>材质一侧可以从已经画出来的像素估。照明一侧可以尝试利用历史或缓存，取决于配置和有效性。旧相机下窗帘拉着，当前窗帘刚好拉开，上一帧的建议就落后了。这也是用旧信息引导时要考虑覆盖和探索的原因。上表只是说明构造建议分布的动机，<code>GenerateRays</code> 的实际实现还要处理离散的方向分块、细分和有限槽位。</p>
+<p>我在这里停下来重新算了一次权重。若用概率 0.5 选 B，其余三项各 1/6，一次抽中 B 就返回 2.4/0.5=4.8，抽中很暗的 D 返回 0.04/(1/6)=0.24。把四项各自的返回值乘回它的选中概率，再相加，仍然是 3.54。只增加朝亮处的次数，又把所有结果当作等面积样本去平均，整个房间就会凭空变亮。用分区细分来布置方向时，相应的账会体现在每个样本代表的方向面积里。</p>
+<h2 id="s6">哪些射线真的走到了场景中</h2>
+<p>把方向按编号排好，给其中八条编一组结果。S 表示屏幕追踪获得可靠命中，问号表示还需要继续。</p>
+<pre><code class="language-text">方向编号            0  1  2  3  4  5  6  7
+TraceScreen        S  ?  S  S  ?  ?  S  S
+CompactTraces         1        4  5
+后续任务编号           0        1  2
+</code></pre>
+<p>假设这条路径只挑出了 1、4、5。下一次调度的线程 1 对应的是原始方向 4。命中墙面后把值写到槽 1，方向图就串了。实现要么保留原来地址，要么能从压缩记录还原它。找出 <code>CompactTraces</code> 的输出由谁读，比只看一张结果图更容易理解后续的间接调度。</p>
+<p><code>LumenScreenProbeTracing.cpp</code> 中，屏幕路径可以利用视口内的信息。画面外、被前景挡住或者可靠性测试没过的方向，需要别的表示继续处理。软件路径里能见到 <code>TraceMeshSDFs</code> 与后续更粗的场景表示。硬件路径可以对加速结构发射线。两条路并非每条射线都要挨个走一遍。追踪距离、是否有 Radiance Cache 覆盖、最后是否落到天空等条件，也会改变当前方向的去向。</p>
+<p>假如窗户明明在画面里，射线越过前景桌沿时恰好落到一段深度不连续的区域，屏幕结果可能被拒绝。转动镜头，后续场景表示拿到的窗户亮度和屏幕颜色不同，切换处就可能跳一下。可以先盯住这一方向的命中标记和距离，看看变化发生在换追踪途径之前还是之后。</p>
+<h2 id="s7">追踪方向和最后的小图还隔着一层</h2>
+<p><code>LumenScreenProbeFiltering.cpp</code> 里的 <code>CompositeTraces</code> 很值得单独看。发射时为了多照顾天窗，方向分配可能不均匀。收回结果后，周围像素还得按统一的方向参数去查。比如 A 附近细分成四小块，B 还是一整块，按原始槽位顺序直接当一张均匀环境贴图来滤就对不上了。</p>
+<p>接下来还能找到 <code>CalculateMoving</code>、<code>TemporallyAccumulateRadiance</code>、<code>FilterRadianceWithGather</code>。它们会根据设置处理运动、历史和空间邻居。此时滤的是探针方向上的光。后面 <code>ScreenProbeConvertToIrradiance</code> 又会为积分准备适合查询的数据。画面上的 TAA 就算关掉，也不能由此断言探针没有再读历史。</p>
+<h2 id="s8">从探针回到地板</h2>
 <p>走到 Gather 和 Integrate，我会把它拆成两个方向的问题。</p>
 <p>一是沿屏幕找邻居。相隔很近的投影位置未必在同一个表面上，可以结合深度、目标点到邻居切平面的距离等信息，降低跨面的影响。桌面那个探针对地板像素的贡献应该很小。</p>
 <p>二是沿半球收光。选到能用的探针后，还要针对当前像素的法线积分。不同设置下会遇到球谐、预积分的方向图或采样积分等实现。最后还要和材质响应一起参与间接光合成。</p>
 <p>想知道漏光出在哪一步，可以在同一帧分别看探针的位置、探针的方向图、积分后的漫反射间接光。如果地板上连一个合适的起点都没有，给桌面上的探针多发一倍射线，得到的也只是更准确的桌面光照。</p>
-<h2 id="s4">延伸阅读</h2>
+<h2 id="s9">给桌沿下面的那个像素算一次权重</h2>
+<p>选地板上的 P，世界法线 n 朝上。四个候选探针在世界空间的位置为 Qᵢ。先过 P 作接收面的切平面，把每个 Qᵢ 到这个平面的垂直距离写出来。</p>
+<div class="equation"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><msub><mi>d</mi><mi>i</mi></msub><mo>=</mo><mi mathvariant="normal">∣</mi><mo stretchy="false">(</mo><msub><mi>Q</mi><mi>i</mi></msub><mo>−</mo><mi>P</mi><mo stretchy="false">)</mo><mo>⋅</mo><mi>n</mi><mi mathvariant="normal">∣</mi><mo separator="true">,</mo><mspace width="2em"/><msub><mi>b</mi><mi>i</mi></msub><mo>=</mo><msubsup><mi>w</mi><mi>i</mi><mrow><mi mathvariant="normal">s</mi><mi mathvariant="normal">c</mi><mi mathvariant="normal">r</mi><mi mathvariant="normal">e</mi><mi mathvariant="normal">e</mi><mi mathvariant="normal">n</mi></mrow></msubsup><mtext> </mtext><msup><mn>2</mn><mrow><mi>k</mi><mtext> </mtext><msub><mi>d</mi><mi>i</mi></msub><mi mathvariant="normal">/</mi><msub><mi>z</mi><mi>P</mi></msub></mrow></msup><mi mathvariant="normal">.</mi></mrow><annotation encoding="application/x-tex">d_i=|(Q_i-P)\cdot n|,\qquad
+b_i=w_i^{\rm screen}\,2^{k\,d_i/z_P}.</annotation></semantics></math></span></div>
+<p>这里 z 是正的场景深度，k 取负值。这个写法对应 <code>ScenePlane</code>、<code>PlaneDistances</code>、<code>RelativeDepthDifference</code> 和指数衰减那条分支。有效深度检查、植被的权重参数另外处理。公式的好处是同在地板上的两点离得再远，理想平面距离仍为零。它们在屏幕上相隔多远则由前面的双线性权重处理。</p>
+<p>为便于手算，令 z=4 米，k=−40。桌面比地板高 0.8 米，衰减是 2 的负 8 次方。给四个候选如下数据。</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>探针</th>
+<th align="right">原权重</th>
+<th align="right">高出地面</th>
+<th align="right">衰减后权重</th>
+<th align="right">假设它给出的亮度</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>左上桌面</td>
+<td align="right">0.42</td>
+<td align="right">0.8</td>
+<td align="right">0.00164</td>
+<td align="right">8</td>
+</tr>
+<tr>
+<td>右上桌面</td>
+<td align="right">0.28</td>
+<td align="right">0.8</td>
+<td align="right">0.00109</td>
+<td align="right">8</td>
+</tr>
+<tr>
+<td>左下地面</td>
+<td align="right">0.18</td>
+<td align="right">0</td>
+<td align="right">0.18</td>
+<td align="right">0.2</td>
+</tr>
+<tr>
+<td>右下地面</td>
+<td align="right">0.12</td>
+<td align="right">0</td>
+<td align="right">0.12</td>
+<td align="right">0.2</td>
+</tr>
+</tbody></table></div>
+<p>普通插值给出 5.66。加上这一次几何判断，把新权重除以总和再算，大约是 0.270。还是比 0.2 亮，但已经离正确的地面近得多。再想一个极端情况，四颗都在桌上。每颗都衰减到原来的 1/256，然后归一化，结果依然是 8。刚才为什么要花精力补探针，现在就能从这个反例里看出来了。</p>
+<p>回到着色器，原有角点权重低于 <code>MIN_PROBE_INTERPOLATION_WEIGHT</code> 时，启用自适应的分支有机会去翻这个 Tile 的候选列表，拿 <code>GetAdaptiveProbeInterpolationWeight</code> 重新比较。把上面那个极端例子的四个差样本换进来一个好的，往往比调大衰减系数管用。</p>
+<h2 id="s10">最后的像素为什么还会抖</h2>
+<p>设四颗已经选好，两颗贡献几乎为零，剩下两颗权重为 0.6 和 0.4，亮度是 0.1 和 0.6。老老实实都取回来，结果是 0.3。如果这条排列选择随机插值，按权重只查一颗，这一帧可能是 0.1，下一帧可能是 0.6，长期均值仍是 0.3。单帧省掉的读数，要靠后续的时空稳定来换。这个例子只说明随机选邻居的估计，不代表所有材质在所有模式都只取一次。</p>
+<p>因此我会把同一段桌沿依次停在四个地方看。先看探针取点有没有跳到桌上。然后看方向图里窗户对应的亮斑有没有忽明忽暗。再看 <code>StochasticScreenProbeSample</code> 和积分后的像素。最后看 <code>TemporalReprojection</code> 能不能在桌沿移动后拒绝旧表面。第一次出现跳变的位置不同，拿来对照的开关也不同。</p>
+<p>这一路算下来，省下最多射线的地方是让很多像素借用同一批起点。桌沿恰恰是这种借用关系最容易破裂的地方。下一篇换到镜面，同一位置只转一点视角就可能看到完全不同的窗格，那时方向上的处理也得跟着换。</p>
+<h2 id="s11">延伸阅读</h2>
 <ul>
 <li><a href="https://advances.realtimerendering.com/s2022/SIGGRAPH2022-Advances-Lumen-Wright%20et%20al.pdf">Wright 等 · Screen Probe Gather 图解</a></li>
 <li><a href="https://dev.epicgames.com/documentation/en-us/unreal-engine/lumen-performance-guide-for-unreal-engine">Epic · Lumen 性能指南</a></li>

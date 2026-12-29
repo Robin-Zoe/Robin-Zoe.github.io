@@ -11,8 +11,8 @@
   <link rel="canonical" href="https://robin-zoe.github.io/notes/reuse/">
   <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2040%2040%22%20fill%3D%22none%22%3E%0A%20%20%3Cg%20stroke%3D%22%23bb522e%22%20stroke-linejoin%3D%22round%22%20stroke-linecap%3D%22round%22%20stroke-width%3D%222.2%22%3E%0A%20%20%20%20%3Cpath%20d%3D%22m20%202%2017%2010-17%2010L3%2012Z%22%20fill%3D%22%23bb522e%22%20fill-opacity%3D%22.09%22%2F%3E%0A%20%20%20%20%3Cpath%20d%3D%22m3%2020%2017%2010%2017-10M3%2028l17%2010%2017-10%22%2F%3E%0A%20%20%20%20%3Cpath%20d%3D%22M20%202v20m-8.5-5%2017-10%22%2F%3E%0A%20%20%3C%2Fg%3E%0A%3C%2Fsvg%3E%0A">
   <script>try{if(localStorage.getItem('zoe-skin')==='dark')document.documentElement.dataset.skin='dark'}catch{}</script>
-  <link rel="stylesheet" href="../reader.css">
-  <script src="../reader.js" defer></script>
+  <link rel="stylesheet" href="../reader.css?v=2">
+  <script src="../reader.js?v=2" defer></script>
 </head>
 <body>
   <header><a class="brand" href="../../" aria-label="Zoe 主页"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" fill="none">
@@ -26,7 +26,7 @@ Zoe</a>
     <a href="../../#articles">学习笔记</a><button id="skin" type="button">深色模式</button></header>
   <main>
     <div class="hero">
-      <div><div class="byline">Zoe <span>/</span> <time datetime="2026-09-12">2026.09.12</time></div>
+      <div><div class="byline">Zoe <span>/</span> <time datetime="2026-09-12">2026.09.12</time><a class="volume-link" href="../series-restir/#reuse">连读本系列 ↗</a></div>
         <h1><span>ReSTIR 原理学习笔记（三）</span>邻居选中的样本，搬过来还值多少</h1></div>
       <svg viewBox="0 0 300 200" aria-hidden="true" stroke="currentColor" stroke-width="1.2" fill="none" stroke-linejoin="round">
     <pattern id="dots-3" width="12" height="12" patternUnits="userSpaceOnUse"><circle cx="6" cy="6" r=".7" stroke="none" fill="currentColor" opacity=".22"/></pattern>
@@ -40,9 +40,21 @@ Zoe</a>
    <circle cx="39" cy="35" r="3.4" fill="var(--accent)" stroke="none"/><circle cx="87" cy="68" r="3.4" fill="var(--accent)" stroke="none"/><circle cx="120" cy="168" r="3.4" fill="var(--accent)" stroke="none"/><circle cx="174" cy="96" r="3.4" fill="var(--accent)" stroke="none"/><circle cx="220" cy="143" r="3.4" fill="var(--accent)" stroke="none"/><circle cx="247" cy="47" r="3.4" fill="var(--accent)" stroke="none"/></svg>
     </div>
     <div class="layout">
-      <aside><nav aria-label="本文目录"><span>本文目录</span><a href="#s1">先让两个像素都看得见两盏灯</a><a href="#s2">换成一面有窗框的墙</a><a href="#s3">一条间接光还要换方向</a><a href="#s4">上一帧也是一个来源</a><a href="#s5">延伸阅读</a></nav></aside>
+      <aside>
+        <button id="tocSwitch" type="button" aria-expanded="false" aria-controls="toc">本文目录<span aria-hidden="true">＋</span></button>
+        <nav id="toc" aria-label="本文目录"><span>本文目录</span><a href="#s1">先让两个像素都看得见两盏灯</a><a href="#s2">为什么最后只要乘一个 W</a><a href="#s3">换成一面有窗框的墙</a><a href="#s4">一条间接光还要换方向</a><a href="#s5">上一帧也是一个来源</a><a href="#s6">把两帧和两个邻居放到一条时间线上</a><a href="#s7">延伸阅读</a></nav>
+      </aside>
       <article><p>RIS 结束以后，留下一个样本 Y。现在隔壁像素也想用它。照上一节的公式，新权重应该是评分除以提议密度。可我只知道第一轮怎样选灯，并不知道经过一轮重采样以后，Y 的边缘概率到底是多少。</p>
 <p>这个问题卡了我很久。后来我把要算的东西改写成“如果邻居没扔掉其他候选，我本来会怎么给它们打分”。</p>
+<p>我先做个区别。把昨天的照片和今天的照片按比例混合，得到的还是照片。把昨天的灯编号借给今天，桌子可能挪了，光也可能被挡住。现在只是有了一盏值得试的灯，今天桌面有多亮，得在今天这张桌子上算。ReSTIR 里那个 R，容易和最后的时域滤波混在一起。</p>
+<pre><code class="language-text">历史像素 A                 当前像素 B
+候选 → (Yₐ, Wₐ, Mₐ)  ───→ 在 B 处重算 h_B(Yₐ)
+                                  ↓
+本帧在 B 生成的样本 ──────────→ 再做一次加权选择
+                                  ↓
+                       只对最终的 Y 求 F_B(Y)
+</code></pre>
+<p>以直接光为例，灯如果有面积，编号还不够。上次照亮桌子的点也许在灯的左边缘，右边缘藏在灯罩里。可以存灯的编号和灯面上的局部二维坐标，在新的一帧从灯数据恢复那个点。灯动了，恢复出的位置也跟着动。场景压紧灯表时编号可能改变，所以从上一帧的编号还要能找到今天同一盏灯。找不到就不应把第 17 号槽位上新来的灯当成原来的那一盏。</p>
 <h2 id="s1">先让两个像素都看得见两盏灯</h2>
 <p>用 A 表示来源像素，B 表示当前像素。两边都对同一组灯采样，先不考虑方向变换和历史截断。A 有 M 个候选，最后留下 Y，连同 W 一起交过来。</p>
 <p>回头看<a href="../ris/">上一节的条件期望</a>。把真正求值的 F 换成 B 的评分函数 h_B，等式也成立。于是 A 这一个代表样本，可以给出整组候选在 B 处的总评分估计。</p>
@@ -50,20 +62,116 @@ Zoe</a>
 <p>为什么又乘回 M？上一节用 W 恢复的是平均数。合并时，一组有四个候选，另一组只有一个，如果想按五个原始候选的份量来抽，就得把每组的平均还原成总量。</p>
 <p>设 A 代表 4 个候选，W 为 0.5，B 给它的样本打 3 分。合并权重是 6。B 自己只有一个候选，W 为 2，得 1 分，权重是 2。A 胜出的概率是 6/8，合并后的 M 是 5。若 A 胜出，此时新 W 为 8 / (5 × 3)，约为 0.533。</p>
 <p>这里的 W 可以用来传递估计所需的权重。有限候选下，把它一概解释成 Y 的真实边缘概率的倒数，会在后面的推导里碰壁。</p>
-<h2 id="s2">换成一面有窗框的墙</h2>
+<h3>把没留下的候选临时找回来</h3>
+<p>设 A 只有两张票，一张红灯、一张蓝灯。生成概率各半，A 给它们打 1 分和 3 分，B 却给了 4 分和 1 分。把两盏灯都交给 B，按它自己的评分，原来的总票数应该是 4/0.5 + 1/0.5 = 10。压缩以后还能还原这个数吗？</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>A 最后留下</th>
+<th align="right">留下概率</th>
+<th align="right">来源 W</th>
+<th align="right">B 重新打分</th>
+<th align="right">B 收到的合并权重</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>红灯</td>
+<td align="right">1/4</td>
+<td align="right">8/(2×1) = 4</td>
+<td align="right">4</td>
+<td align="right">2×4×4 = 32</td>
+</tr>
+<tr>
+<td>蓝灯</td>
+<td align="right">3/4</td>
+<td align="right">8/(2×3) = 4/3</td>
+<td align="right">1</td>
+<td align="right">2×4/3×1 = 8/3</td>
+</tr>
+</tbody></table></div>
+<p>单看一行，不论 32 还是 8/3，都跟 10 差很远。两行合起来，1/4 × 32 + 3/4 × 8/3 = 10。这个例子还回答了另一个问题。A 认为红灯不重要，所以很难传过来。真传过来时，较大的 W 补偿了它之前那次不容易胜出的选择。</p>
+<p>一开始我直接拿来源的 S = 8 去合并。这样做能还原 A 的分数总和，却丢掉了换位置这件事。把 W 展开以后，能直观看到改了哪一项。</p>
+<div class="equation"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><msub><mi>M</mi><mi>A</mi></msub><msub><mi>W</mi><mi>A</mi></msub><msub><mi>h</mi><mi>B</mi></msub><mo stretchy="false">(</mo><msub><mi>Y</mi><mi>A</mi></msub><mo stretchy="false">)</mo><mo>=</mo><msub><mi>S</mi><mi>A</mi></msub><mtext> </mtext><mfrac><mrow><msub><mi>h</mi><mi>B</mi></msub><mo stretchy="false">(</mo><msub><mi>Y</mi><mi>A</mi></msub><mo stretchy="false">)</mo></mrow><mrow><msub><mi>h</mi><mi>A</mi></msub><mo stretchy="false">(</mo><msub><mi>Y</mi><mi>A</mi></msub><mo stretchy="false">)</mo></mrow></mfrac></mrow><annotation encoding="application/x-tex">M_A W_A h_B(Y_A)
+=S_A\,\frac{h_B(Y_A)}{h_A(Y_A)}</annotation></semantics></math></span></div>
+<p>当新旧评分碰巧相等时，这个式子才退回 S_A。这里要求赢家的旧评分有效。失效或已经清掉的蓄水池要单独处理。</p>
+<h3>归一化以后，WeightSum 还能直接相加吗</h3>
+<p>很多实现前后共用一个字段。流式更新期间它是 S，准备把结果存入纹理时会做一次 Finalize，原来的位置上写入 W。下一轮读回来，若想按前面的公式用，就得把 W 和 M 一起读。读代码时我会刻意把这两个状态写成不同的类型。</p>
+<pre><code class="language-text">Saved = { sample, W, M }
+Working = { sample, sum, M }
+
+merge(work, saved, u):
+    work.M += saved.M
+    h = evaluateHere(saved.sample)
+    w = saved.M * saved.W * h
+    work.sum += w
+    if w &gt; 0 and u * work.sum &lt; w:
+        work.sample = saved.sample
+
+finish(work):
+    if work.sum == 0: return empty
+    h = evaluateHere(work.sample)
+    return Saved(work.sample, work.sum / (work.M * h), work.M)
+</code></pre>
+<p>这是同域、全部来源都有效、评分不随机变化时的简化版本。一张有 M 次有效尝试、评分恰好全为零的记录，与重投影失败压根没取到历史，是两件事。前者在简单估计里代表零贡献的尝试，后者不该凭空增加样本次数。工程上若把两种情况都打包成同一张空记录，得连同归一化策略一起读。</p>
+<h2 id="s2">为什么最后只要乘一个 W</h2>
+<p>把 B 自己和所有邻居统称为来源 j，M 的总和记为 N。给定这一批已经压好的来源，对最后一次选择求期望。定义合并票数 tⱼ 以及总票数 T。</p>
+<div class="equation"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mtable rowspacing="0.25em" columnalign="right left" columnspacing="0em"><mtr><mtd><mstyle scriptlevel="0" displaystyle="true"><msub><mi>t</mi><mi>j</mi></msub></mstyle></mtd><mtd><mstyle scriptlevel="0" displaystyle="true"><mrow><mrow></mrow><mo>=</mo><msub><mi>M</mi><mi>j</mi></msub><msub><mi>W</mi><mi>j</mi></msub><msub><mi>h</mi><mi>B</mi></msub><mo stretchy="false">(</mo><msub><mi>Y</mi><mi>j</mi></msub><mo stretchy="false">)</mo><mo separator="true">,</mo><mspace width="2em"/><mi>T</mi><mo>=</mo><munder><mo>∑</mo><mi>j</mi></munder><msub><mi>t</mi><mi>j</mi></msub></mrow></mstyle></mtd></mtr><mtr><mtd><mstyle scriptlevel="0" displaystyle="true"><mrow><mi mathvariant="double-struck">E</mi><mo stretchy="false">[</mo><msub><mover accent="true"><mi>I</mi><mo stretchy="true">^</mo></mover><mi>B</mi></msub><mo>∣</mo><mtext>sources</mtext><mo stretchy="false">]</mo></mrow></mstyle></mtd><mtd><mstyle scriptlevel="0" displaystyle="true"><mrow><mrow></mrow><mo>=</mo><munder><mo>∑</mo><mrow><mi>j</mi><mo>:</mo><msub><mi>t</mi><mi>j</mi></msub><mo>&gt;</mo><mn>0</mn></mrow></munder><mfrac><msub><mi>t</mi><mi>j</mi></msub><mi>T</mi></mfrac><msub><mi>F</mi><mi>B</mi></msub><mo stretchy="false">(</mo><msub><mi>Y</mi><mi>j</mi></msub><mo stretchy="false">)</mo><mfrac><mi>T</mi><mrow><mi>N</mi><msub><mi>h</mi><mi>B</mi></msub><mo stretchy="false">(</mo><msub><mi>Y</mi><mi>j</mi></msub><mo stretchy="false">)</mo></mrow></mfrac></mrow></mstyle></mtd></mtr><mtr><mtd><mstyle scriptlevel="0" displaystyle="true"><mrow></mrow></mstyle></mtd><mtd><mstyle scriptlevel="0" displaystyle="true"><mrow><mrow></mrow><mo>=</mo><munder><mo>∑</mo><mi>j</mi></munder><mfrac><msub><mi>M</mi><mi>j</mi></msub><mi>N</mi></mfrac><msub><mi>W</mi><mi>j</mi></msub><msub><mi>F</mi><mi>B</mi></msub><mo stretchy="false">(</mo><msub><mi>Y</mi><mi>j</mi></msub><mo stretchy="false">)</mo><mi mathvariant="normal">.</mi></mrow></mstyle></mtd></mtr></mtable><annotation encoding="application/x-tex">\begin{aligned}
+t_j &amp;= M_j W_j h_B(Y_j),\qquad T=\sum_j t_j\\
+\mathbb E[\widehat I_B\mid\text{sources}]
+&amp;=\sum_{j:t_j&gt;0}\frac{t_j}{T}
+ F_B(Y_j)\frac{T}{N h_B(Y_j)}\\
+&amp;=\sum_j\frac{M_j}{N}W_j F_B(Y_j).
+\end{aligned}</annotation></semantics></math></span></div>
+<p>再对各来源的抽样求平均。在来源固定、次数固定、各自都能估计 B 处同一个积分的假设下，右边就是几份估计的加权平均。最后一次重采样把多次 F 的求值压缩成了一次。这个推导也说明，哪怕中间用 h 省掉了可见性，真正输出时仍要知道 F。</p>
+<p>可以把同一张记录原封不动复制十次来试。十份的 t 完全一样，N 也跟着变成十倍，留下什么都不会改变结果。存下来的 M 却变大了十倍。<strong>M 与独立信息的数量可以差得很远。</strong> 一个亮点扩散到附近几十个像素，又在下一帧被收回来，M 增长得很快，图上那一团噪声却可能没怎么变。</p>
+<h2 id="s3">换成一面有窗框的墙</h2>
 <p>想象 A 在窗框左边，能透过窗户看见灯。B 挪到右边，一条竖框挡住了灯。两个像素可以有很接近的深度、法线和粗糙度，甚至就在同一块地板上。</p>
 <p>如果 B 只照抄 A 的可见性，右边就会漏光。如果改成选中以后再从 B 向灯发一条射线，这一条连接的遮挡就能查清。它解决不了另一个问题，如果 A 生成候选时就排除了 B 看得见的一部分灯，前面那个同域、覆盖充分的简化推导还能用吗？</p>
 <p>这时要回头看各来源有机会贡献哪些样本。有些实现会拿最终胜出的同一个样本，回到各个来源重新评分，用这些评分做归一化修正。代码里第二个遍历邻居的循环，很可能就在做这件事。</p>
-<h2 id="s3">一条间接光还要换方向</h2>
+<h3>看不到的一盏灯会把结果压暗多少</h3>
+<p>反过来摆一下窗框。在 A 看不见红灯，生成分布只会给蓝灯，B 能看见两盏。设在 B 红灯贡献 4，蓝灯贡献 2。A 有一个样本，B 也有一个。把 A 的样本当成一份完整估计，它对 B 最多只能还原蓝灯的 2，B 自己那份期望是 6。直接平均的期望是 4。即使每次都在 B 准确查阴影，仍然少了 2。</p>
+<p>一种能在纸上证明的办法是逐灯划分任务。红灯的贡献全交给 B，蓝灯两边各算一半。写成函数，a_A(红) = 0，a_B(红) = 1，a_A(蓝) = a_B(蓝) = 1/2。现在 A 的期望为 1，B 的期望为 4 + 1，两份相加得到 6。</p>
+<p>把“每份负责哪里”换成一个通用条件。对目标有贡献的每个样本 y，所有有能力采到它的来源份额要加到 1，采不到的来源份额为零。在一个只关心有无支持的模型里，按这些来源的样本次数分配即可。</p>
+<div class="equation"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><msub><mi>a</mi><mi>j</mi></msub><mo stretchy="false">(</mo><mi>y</mi><mo stretchy="false">)</mo><mo>=</mo><mfrac><mrow><msub><mi>M</mi><mi>j</mi></msub><mtext> </mtext><msub><mn mathvariant="bold">1</mn><mrow><mi>y</mi><mo>∈</mo><msub><mi>D</mi><mi>j</mi></msub></mrow></msub></mrow><mrow><munder><mo>∑</mo><mi>k</mi></munder><msub><mi>M</mi><mi>k</mi></msub><mtext> </mtext><msub><mn mathvariant="bold">1</mn><mrow><mi>y</mi><mo>∈</mo><msub><mi>D</mi><mi>k</mi></msub></mrow></msub></mrow></mfrac><mi mathvariant="normal">.</mi></mrow><annotation encoding="application/x-tex">a_j(y)=\frac{M_j\,\mathbf1_{y\in D_j}}
+ {\sum_k M_k\,\mathbf1_{y\in D_k}}.</annotation></semantics></math></span></div>
+<p>这个分母依赖 y。若先按总票数挑出赢家，再为它补这个分母，那么同一盏灯就得拿回各处问一遍。它能解释代码里为何常有第二轮遍历。实际实现也有用评分大小、成对 MIS 或近似可见性来分配的版本，直接把分母都写成“有效邻居数”会漏掉这些条件。</p>
+<p>要辨认一个具体分支，先看它给谁评分。第一轮是不同来源的记录到同一个 B 接受评价。第二轮通常固定 B 的最终赢家，让它去不同来源接受评价。循环下标都叫 i，但固定的量和变化的量恰好对调。</p>
+<h2 id="s4">一条间接光还要换方向</h2>
 <p>让 A 与 B 都连到墙上一点 Q。若样本原来是按立体角抽的，墙上同一小片面积从两处看过去，占的立体角也会变。</p>
 <div class="equation"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><mi mathvariant="normal">d</mi><mi>ω</mi><mo>=</mo><mfrac><mrow><mi mathvariant="normal">∣</mi><mi>cos</mi><mo>⁡</mo><msub><mi>θ</mi><mi>Q</mi></msub><mi mathvariant="normal">∣</mi></mrow><msup><mi>r</mi><mn>2</mn></msup></mfrac><mi mathvariant="normal">d</mi><mi>A</mi></mrow><annotation encoding="application/x-tex">\mathrm d\omega=\frac{|\cos\theta_Q|}{r^2}\mathrm dA</annotation></semantics></math></span></div>
 <p>把从 A 的方向映射到 B 的方向，令 J 表示新立体角与原立体角的比，得到</p>
 <div class="equation"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><msub><mi>J</mi><mrow><mi>A</mi><mo>→</mo><mi>B</mi></mrow></msub><mo>=</mo><mfrac><mrow><mi mathvariant="normal">∣</mi><mi>cos</mi><mo>⁡</mo><msub><mi>θ</mi><mrow><mi>Q</mi><mo separator="true">,</mo><mi>B</mi></mrow></msub><mi mathvariant="normal">∣</mi><mtext> </mtext><msubsup><mi>r</mi><mi>A</mi><mn>2</mn></msubsup></mrow><mrow><mi mathvariant="normal">∣</mi><mi>cos</mi><mo>⁡</mo><msub><mi>θ</mi><mrow><mi>Q</mi><mo separator="true">,</mo><mi>A</mi></mrow></msub><mi mathvariant="normal">∣</mi><mtext> </mtext><msubsup><mi>r</mi><mi>B</mi><mn>2</mn></msubsup></mrow></mfrac></mrow><annotation encoding="application/x-tex">J_{A\to B}=\frac{|\cos\theta_{Q,B}|\,r_A^2}{|\cos\theta_{Q,A}|\,r_B^2}</annotation></semantics></math></span></div>
 <p>两边都正对墙面，距离从 2 米变成 4 米，J 就是 1/4。按这个换元约定，合并时要乘上 J。这里的余弦用的是 <strong>Q 的法线</strong>。桌面接收光照时的余弦还在自己的被积函数里。</p>
-<h2 id="s4">上一帧也是一个来源</h2>
+<h3>换元时，权重乘 J 还是除 J</h3>
+<p>我用一维问题记方向。A 的坐标 x 在 [0,1] 均匀采样，搬到 B 的坐标是 y = 2x。现在想求 B 上函数 1 在 [0,2] 的积分。正确结果是 2。源密度等于 1，搬过去后同样的概率铺在两倍宽的区间上，密度变成 1/2。原来的积分权重等于 1，搬过去则要变成 2。</p>
+<div class="equation"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><msub><mi>q</mi><mi>B</mi></msub><mo stretchy="false">(</mo><mi>y</mi><mo stretchy="false">)</mo><mtext> </mtext><mi mathvariant="normal">d</mi><mi>y</mi><mo>=</mo><msub><mi>q</mi><mi>A</mi></msub><mo stretchy="false">(</mo><mi>x</mi><mo stretchy="false">)</mo><mtext> </mtext><mi mathvariant="normal">d</mi><mi>x</mi><mo separator="true">,</mo><mspace width="2em"/><msub><mi>q</mi><mi>B</mi></msub><mo stretchy="false">(</mo><mi>T</mi><mo stretchy="false">(</mo><mi>x</mi><mo stretchy="false">)</mo><mo stretchy="false">)</mo><mo>=</mo><mfrac><mrow><msub><mi>q</mi><mi>A</mi></msub><mo stretchy="false">(</mo><mi>x</mi><mo stretchy="false">)</mo></mrow><mrow><mi mathvariant="normal">∣</mi><mi>det</mi><mo>⁡</mo><mi>D</mi><mi>T</mi><mo stretchy="false">(</mo><mi>x</mi><mo stretchy="false">)</mo><mi mathvariant="normal">∣</mi></mrow></mfrac></mrow><annotation encoding="application/x-tex">q_B(y)\,\mathrm dy=q_A(x)\,\mathrm dx,\qquad
+q_B(T(x))=\frac{q_A(x)}{|\det DT(x)|}</annotation></semantics></math></span></div>
+<p>所以按从来源到目标的方向写映射，<strong>密度除以 J，估计权重乘以 J</strong>。如果实现存的是从目标往回找来源的导数，读到倒数也不奇怪。</p>
+<p>把一维的 2 换回墙面的 1/4。原来那片墙从 B 看只剩四分之一大，同一批样本挤在更小的方向区域里，单位立体角密度要放大四倍，权重缩成四分之一。这回再看合并式就知道多出来的 J 该放在哪儿了。</p>
+<div class="equation"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><msub><mi>t</mi><mrow><mi>A</mi><mo>→</mo><mi>B</mi></mrow></msub><mo>=</mo><msub><mi>M</mi><mi>A</mi></msub><msub><mi>W</mi><mi>A</mi></msub><mtext> </mtext><msub><mi>J</mi><mrow><mi>A</mi><mo>→</mo><mi>B</mi></mrow></msub><mtext> </mtext><msub><mi>h</mi><mi>B</mi></msub><mo stretchy="false">(</mo><mi>T</mi><mo stretchy="false">(</mo><msub><mi>Y</mi><mi>A</mi></msub><mo stretchy="false">)</mo><mo stretchy="false">)</mo><mi mathvariant="normal">.</mi></mrow><annotation encoding="application/x-tex">t_{A\to B}=M_A W_A\,J_{A\to B}\,h_B(T(Y_A)).</annotation></semantics></math></span></div>
+<p>如果存的样本从一开始就是墙面上的面积点，所做的映射只是把同一面积点交给邻居，那么这一段面积到面积的 J 为 1。两个表面看它的距离变化已经在新的面积被积函数里出现。把立体角换元再乘一遍，会让远处的贡献过暗。</p>
+<h3>沿着桌边平移，能不能只管距离平方</h3>
+<p>我后来又算了一次横着移动的情形。让墙面小片 Q 保持不动，A 在它正前方 2 米，B 从 A 开始沿着平行于墙的方向走 x 米。两块地砖到墙平面的垂直距离始终相同，射线距离却变了。</p>
+<div class="equation"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><msub><mi>r</mi><mi>A</mi></msub><mo>=</mo><mn>2</mn><mo separator="true">,</mo><mspace width="2em"/><msub><mi>r</mi><mi>B</mi></msub><mo>=</mo><msqrt><mrow><mn>4</mn><mo>+</mo><msup><mi>x</mi><mn>2</mn></msup></mrow></msqrt><mo separator="true">,</mo><mspace width="2em"/><mi>cos</mi><mo>⁡</mo><msub><mi>θ</mi><mrow><mi>Q</mi><mo separator="true">,</mo><mi>B</mi></mrow></msub><mo>=</mo><mfrac><mn>2</mn><msqrt><mrow><mn>4</mn><mo>+</mo><msup><mi>x</mi><mn>2</mn></msup></mrow></msqrt></mfrac><mi mathvariant="normal">.</mi></mrow><annotation encoding="application/x-tex">r_A=2,\qquad r_B=\sqrt{4+x^2},\qquad
+\cos\theta_{Q,B}=\frac{2}{\sqrt{4+x^2}}.</annotation></semantics></math></span></div>
+<p>代回去，得到</p>
+<div class="equation"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><mi>J</mi><mo stretchy="false">(</mo><mi>x</mi><mo stretchy="false">)</mo><mo>=</mo><mfrac><mn>8</mn><mrow><mo stretchy="false">(</mo><mn>4</mn><mo>+</mo><msup><mi>x</mi><mn>2</mn></msup><msup><mo stretchy="false">)</mo><mrow><mn>3</mn><mi mathvariant="normal">/</mi><mn>2</mn></mrow></msup></mrow></mfrac><mi mathvariant="normal">.</mi></mrow><annotation encoding="application/x-tex">J(x)=\frac{8}{(4+x^2)^{3/2}}.</annotation></semantics></math></span></div>
+<div class="demo" data-lab="jacobian"></div>
+<p>把 B 移到右边 2 米。只算距离，旧面积投影应当缩到一半。但从 B 看过去，原来平对 A 的小片现在斜了 45°，还要再乘 0.707，最后剩约 0.354。斜着看窗框时它显得窄了一截，少掉的部分就在这个余弦里。</p>
+<p>拿一份具体的池子代入。设来源 M=4，W=0.5，目标表面给这条新连接打 3 分。两点重合时，拿去竞争的权重为 6。横移两米，刻意保持评分不变，只让几何换元起作用，权重就降到 2.121 左右。若当前池已有总权重 3，替换概率就从 6/9 降到约 0.414。这里的 0.354 是立体角比，0.414 是替换概率。把它们当成同一个概率，合并后的样本分布会变。</p>
+<h3>把墙转到几乎贴着视线</h3>
+<p>分母里的旧余弦趋近于零，或者新点离 Q 太近，算出的比值就会很大。只看平均，几乎采不到的区域偶尔背回一个巨大权重似乎也合理。画到屏幕上，偶发的亮点会被周围像素继续挑走。</p>
+<p>实际调试我会单独看三张量。未截断的 J、通过几何检查的标记、最后存回的 W。若 J 正常而 W 飙升，问题还有可能在目标评分接近零。若只在轮廓两侧发生尖峰，才去看是不是把两个原本不相干的表面连在一起了。直接限幅会改变估计，把它作为方差与偏差的取舍来评估更合适。</p>
+<h2 id="s5">上一帧也是一个来源</h2>
 <p>时间复用先靠运动向量找到旧表面，再看深度和法线是否还合得上。若镜头从柱子背后移出来，刚露出的地板很可能没有合适的历史。即使位置找对，灯也可能已经被关掉。</p>
 <p>我习惯分两次查。先把历史位置画出来，确认确实找回那块地板。再看旧样本放在今天的场景里是否还成立。限制历史 M 可以减轻旧样本长期占优的问题，但不能替代这两次判断。</p>
-<h2 id="s5">延伸阅读</h2>
+<h2 id="s6">把两帧和两个邻居放到一条时间线上</h2>
+<p>设本帧每像素生成一个新候选，历史里已有 30 次。暂时让所有记录的评分和 W 都等于 1。合并时历史占 30/31，新候选只占 1/31。若连续十帧都用同样的 30 次上限，初始赢家十帧都没被新候选替掉的概率近似为 (30/31)¹⁰ ≈ 72%。把上限降到 4，相应的概率降为 (4/5)¹⁰ ≈ 11%。真实评分会变化，这个算例只用来理解权重的惯性。</p>
+<p>把一条已归一化记录的代表次数从 30 限到 4，若希望保留它作为单份估计的亮度，就保留 W，在合并的票数和分母次数里同时改 M。若拿到的还是归一化前的 S，得把 S 也乘 4/30。只改一个数字，效果很可能变成历史突然亮了 7.5 倍。</p>
+<p>接下来再做两次空间复用。第一轮让左右像素都从时间结果读，写到另一张纹理。第二轮才允许读取第一轮的输出。否则，同一个线程组里有的线程读到刚被换掉的新记录，有的拿到老记录，连这轮候选集合到底是什么都说不清楚。具体用几份物理内存可以交给渲染图去安排，前后的读写依赖要清楚。</p>
+<p>我会拿关灯这件事做个区分。直接光的记录只存灯上的采样位置，若当前帧查的是新的灯光强度，就算同一条记录存在很久，它的贡献也能马上变成零。间接光记录要是连墙上当时的辐亮度都存了下来，就算重连线完全可见，墙上的光还可能是旧的。这时改历史次数和重新追踪旧记录，是在处理两个不同的问题。</p>
+<p>回到最初那张图。能跨帧搬运的是一次抽样留下的信息，能不能代表今天的积分，取决于样本域、权重和光照都有没有被正确更新。下一篇把那一个点拉长成一整条光路，看看还能留下多少。</p>
+<h2 id="s7">延伸阅读</h2>
 <ul>
 <li><a href="https://research.nvidia.com/publication/2021-06_restir-gi-path-resampling-real-time-path-tracing">Ouyang 等 · ReSTIR GI</a></li>
 <li><a href="https://research.nvidia.com/publication/2022-07_generalized-resampled-importance-sampling-foundations-restir">Lin 等 · GRIS 的样本映射与权重</a></li>

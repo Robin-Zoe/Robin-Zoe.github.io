@@ -11,8 +11,8 @@
   <link rel="canonical" href="https://robin-zoe.github.io/notes/hit-groups/">
   <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2040%2040%22%20fill%3D%22none%22%3E%0A%20%20%3Cg%20stroke%3D%22%23bb522e%22%20stroke-linejoin%3D%22round%22%20stroke-linecap%3D%22round%22%20stroke-width%3D%222.2%22%3E%0A%20%20%20%20%3Cpath%20d%3D%22m20%202%2017%2010-17%2010L3%2012Z%22%20fill%3D%22%23bb522e%22%20fill-opacity%3D%22.09%22%2F%3E%0A%20%20%20%20%3Cpath%20d%3D%22m3%2020%2017%2010%2017-10M3%2028l17%2010%2017-10%22%2F%3E%0A%20%20%20%20%3Cpath%20d%3D%22M20%202v20m-8.5-5%2017-10%22%2F%3E%0A%20%20%3C%2Fg%3E%0A%3C%2Fsvg%3E%0A">
   <script>try{if(localStorage.getItem('zoe-skin')==='dark')document.documentElement.dataset.skin='dark'}catch{}</script>
-  <link rel="stylesheet" href="../reader.css">
-  <script src="../reader.js" defer></script>
+  <link rel="stylesheet" href="../reader.css?v=2">
+  <script src="../reader.js?v=2" defer></script>
 </head>
 <body>
   <header><a class="brand" href="../../" aria-label="Zoe 主页"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" fill="none">
@@ -26,7 +26,7 @@ Zoe</a>
     <a href="../../#articles">学习笔记</a><button id="skin" type="button">深色模式</button></header>
   <main>
     <div class="hero">
-      <div><div class="byline">Zoe <span>/</span> <time datetime="2025-09-14">2025.09.14</time></div>
+      <div><div class="byline">Zoe <span>/</span> <time datetime="2025-09-14">2025.09.14</time><a class="volume-link" href="../series-ray-tracing/#hit-groups">连读本系列 ↗</a></div>
         <h1><span>UE5 Ray Tracing 学习笔记（三）</span>SBT 怎么找到命中点的材质</h1></div>
       <svg viewBox="0 0 300 200" aria-hidden="true" stroke="currentColor" stroke-width="1.2" fill="none" stroke-linejoin="round">
     <pattern id="dots-0" width="12" height="12" patternUnits="userSpaceOnUse"><circle cx="6" cy="6" r=".7" stroke="none" fill="currentColor" opacity=".22"/></pattern>
@@ -41,10 +41,29 @@ Zoe</a>
    <circle cx="34" cy="46" r="3.4" fill="var(--accent)" stroke="none"/><circle cx="108" cy="93" r="3.4" fill="var(--accent)" stroke="none"/><circle cx="166" cy="88" r="3.4" fill="var(--accent)" stroke="none"/></svg>
     </div>
     <div class="layout">
-      <aside><nav aria-label="本文目录"><span>本文目录</span><a href="#s1">先挑一条记录</a><a href="#s2">再去找布料上的那个点</a><a href="#s3">Inline 的那张表去哪儿了</a><a href="#s4">延伸阅读</a></nav></aside>
+      <aside>
+        <button id="tocSwitch" type="button" aria-expanded="false" aria-controls="toc">本文目录<span aria-hidden="true">＋</span></button>
+        <nav id="toc" aria-label="本文目录"><span>本文目录</span><a href="#s1">材质图什么时候变成命中着色器</a><a href="#s2">先挑一条记录</a><a href="#s3">选中 10 以后，硬件到底从哪里读</a><a href="#s4">TraceRay 里的三个整数</a><a href="#s5">再去找布料上的那个点</a><a href="#s6">第 7 号三角形从哪三个地址取顶点</a><a href="#s7">插值完为什么还没得到 BaseColor</a><a href="#s8">Inline 的那张表去哪儿了</a><a href="#s9">载荷、属性和绑定要各放一列</a><a href="#s10">换成 RayQuery，再做一次镂空布料</a><a href="#s11">延伸阅读</a></nav>
+      </aside>
       <article><p>上篇给椅面和椅腿各留了一个 Segment。现在射线打中椅面，交点只有一对重心坐标。布料的贴图是哪张？又该采样贴图上的哪个位置？</p>
 <p>我一开始把这两个问题都记在 SBT 下面，结果越看越绕。实际算一遍会清楚很多。</p>
-<h2 id="s1">先挑一条记录</h2>
+<p>先把我当时记在页边的三个问题放出来。两把椅子共用 BLAS，为什么一把是红布一把是蓝布？一块布有上千个三角形，要为每个三角形建一个 Hit Group 吗？材质图里那句纹理采样，又是在什么时候执行的？</p>
+<p>读到最后发现，光看 <code>TraceRay</code> 很难答全。CPU 端早就为这次派发挑过程序、填过一部分参数。GPU 走到具体三角形，才能把另一些量补全。所以这一篇先沿着 CPU 准备记录的顺序走，算出地址，再跟一次实际的命中。</p>
+<h2 id="s1">材质图什么时候变成命中着色器</h2>
+<p>假如是普通光栅化，我通常会在材质的 ShaderMap 里找当前平台、顶点工厂和排列对应的 Shader。换到硬件光追，原来那张材质图还在。区别在于入口要能从光追命中提供的几何信息构造材质计算所需的输入。</p>
+<p>在 <code>RayTracingMaterialHitShaders.cpp</code> 搜 <code>FRayTracingMeshProcessor::AddMeshBatch</code>。MeshBatch 提供这一段几何、顶点工厂和材质代理等信息。沿着有效材质和回退选择走到 <code>FRayTracingMeshProcessor::Process</code>，可以看到它一边拿着 <code>FMaterialRenderProxy</code>，一边拿着 <code>FMaterial</code>。我当时觉得这两个参数很重复，就拿换颜色的例子试着分。</p>
+<p>让两个实例使用同一张材质图，给向量参数 Tint 分别传红和蓝。若参与编译的静态选项、顶点工厂等一致，没必要为这个向量参数各编一套程序。实际取值却要跟着各自实例走。再换成静态开关，一边编进法线贴图计算，一边不用，选到的排列就可能不同。程序选择和参数来源在这里分开了。</p>
+<p>走材质命中着色的路径时，沿 <code>GetRayTracingMeshProcessorShaders</code> 能看到 <code>FMaterialCHS</code> 这类引用与 LightMapPolicy、VertexFactory 等条件的关系。接下来是 <code>BuildRayTracingMeshCommands</code>。把可复用的命令、绑定信息与具体实例最终放到哪条记录分开看，会比把 MeshCommand 当成一块已经填好的 GPU 表容易些。</p>
+<pre><code class="language-text">编译期          材质表达式 + 平台 + 顶点工厂 + 排列
+                            ↓
+收集网格        找到可用 Shader，整理 MeshCommand 和参数
+                            ↓
+准备本次追踪    管线中有哪个 Hit Group，表的哪个槽用它
+                            ↓
+追踪时          命中一个三角形，补齐交点处的材质输入
+</code></pre>
+<p>换一个只需要不透明遮挡的阴影排列，后半段有机会大幅精简。拿这样一帧去找布料的完整材质绑定，可能从一开始就走错了分支。</p>
+<h2 id="s2">先挑一条记录</h2>
 <p>在 DXR 的管线式光追里，光追管线状态对象（RTPSO）把可用的着色程序和命中组组织起来。Shader Binding Table 则把这次派发要使用的程序标识符和局部绑定排成记录。下面只讨论 Hit Group 表。</p>
 <p>假定一把椅子从第 8 号记录开始，每个 Geometry 留两个位置。第一个给材质射线，第二个给阴影射线。这个布局是为了方便举例，实际槽位得看引擎怎么设置。</p>
 <div class="table-scroll"><table>
@@ -72,18 +91,110 @@ Zoe</a>
 椅面材质 = 8 + 1 × 2 + 0 = 10
 </code></pre>
 <p>后两项里的乘数和射线偏移由 <code>TraceRay</code> 传入。表的字节步长则描述相邻两条记录在内存里隔多远。两个“步长”一个按记录数算，一个按字节算。</p>
-<h2 id="s2">再去找布料上的那个点</h2>
+<h2 id="s3">选中 10 以后，硬件到底从哪里读</h2>
+<p>手算一次字节地址。设命中表起址是 0x10000，记录间距为 64 字节。第 10 号记录的起点是 0x10000 + 10 × 0x40，也就是 0x10280。约定第一条记录编号为零。这里举的地址、间距只服务于这个例子，创建表时要按 API 的地址对齐、记录对齐以及局部参数大小来确定。</p>
+<p>以 DXR 为例，记录开头是一个不透明的 Shader Identifier，后面可以接与局部根签名配套的参数，再往后可能有填充。应用通过已创建的状态对象取得标识符。不能把自己排的整数 10 填进前几个字节，就指望硬件自己去全局着色器列表里找第十项。</p>
+<pre><code class="language-text">HitGroupTable.StartAddress = 0x10000
+[ 8]  0x10200   木头程序的标识符    椅腿参数
+[ 9]  0x10240   遮挡程序的标识符    椅腿需要的参数
+[10]  0x10280   布料程序的标识符    红布参数
+[11]  0x102c0   遮挡程序的标识符    椅面需要的参数
+[12]  0x10300   木头程序的标识符    第二把椅子的参数
+[13]  0x10340   遮挡程序的标识符    …
+[14]  0x10380   布料程序的标识符    蓝布参数
+</code></pre>
+<p>为了方便观察，我给第二把椅子另留了四条，起点为 12。射线打在同一个 BLAS 的同一段，同一个三角形上，第一把命中 10，第二把命中 14。两条记录的布料标识符可以相同，局部数据不同。也可以设计成记录共享，再通过实例自定义数据索引另一张表。能否共用取决于这组绑定能不能区分两把椅子。</p>
+<p>反过来，假设第二把的实例起点仍填 8，局部参数又全从第 10 条拿，蓝色那把就变红了。把着色器里的 UV 插值改十遍也救不了它。到这里我才明白为什么在 UE 的绑定代码里，除了找 <code>PipelineState</code> 中对应的命中组，还得给 <code>FRayTracingLocalShaderBindings</code> 找对记录位置。程序在管线里的索引与记录在表里的索引，各有各的用处。</p>
+<h2 id="s4">TraceRay 里的三个整数</h2>
+<p>给材质和阴影各写一次调用，假设 Miss 表也留了两条，分别处理环境色与可见性。</p>
+<pre><code class="language-hlsl">TraceRay(scene, materialFlags, 0xff, 0, 2, 0, ray, surface);
+TraceRay(scene, shadowFlags,   0xff, 1, 2, 1, ray, shadow);
+</code></pre>
+<p>只看掩码后面的三个整数。第一个加到命中记录索引上，第二个乘 GeometryIndex，第三个在没有命中时去选 Miss 记录。最后一个不参与计算第 10 条。若把第二行的乘数误填成 1，打到椅面时算成 8+1+1=10，恰好串到了布料程序。第一段因为 GeometryIndex 为零仍然能跑对。出现“只有第二个材质槽开始出错”的现象，我会先拿这个反例去查。</p>
+<p>在管线式追踪里，RayGen、Miss、Hit Group 和可选的 Callable 都有各自的定位方式。这里的命中组可组合程序几何的 Intersection、候选判定用的 Any Hit 和最终着色用的 Closest Hit，具体需要哪些由几何与用途决定。把它们在纸上画成一条每次必经的调用链也会引起误解。</p>
+<h2 id="s5">再去找布料上的那个点</h2>
 <p>记录里可以有访问纹理和材质参数所需的绑定。布面上每个可能命中位置的 UV 显然存不进去。</p>
-<p>假设命中的是这段里的第 7 个三角形。通过对应的索引缓冲和起始偏移，可以找到三个顶点。它们的 UV 恰好是 (0,0)、(1,0)、(0,1)。相交属性给出的两个分量为 0.2 和 0.3，剩下一个权重自然是 0.5。</p>
+<p>假设命中的是这段里编号为 7 的三角形。通过对应的索引缓冲和起始偏移，可以找到三个顶点。它们的 UV 恰好是 (0,0)、(1,0)、(0,1)。相交属性给出的两个分量为 0.2 和 0.3，剩下一个权重自然是 0.5。</p>
 <pre><code class="language-hlsl">float3 w = float3(1 - bary.x - bary.y, bary.x, bary.y);
 float2 uv = w.x * uv0 + w.y * uv1 + w.z * uv2;
 </code></pre>
 <p>这次得到 (0.2, 0.3)。如果材质图里又给坐标乘了 4，真正喂给采样器的就是 (0.8, 1.2)。坐标怎么变、贴图怎么混，属于编译出来的材质逻辑。实例参数决定这套逻辑用哪张布料图。</p>
-<h2 id="s3">Inline 的那张表去哪儿了</h2>
+<h2 id="s6">第 7 号三角形从哪三个地址取顶点</h2>
+<p>前面一句“通过索引缓冲找到三个顶点”省掉了我自己最容易写错的几步。明确一下，这里用从零开始的 <code>PrimitiveIndex() = 7</code>。假定是有索引的三角形列表，这一段从整个索引缓冲第 120 个元素开始，索引为 16 位，基础顶点为 40，段内索引值仍是相对值。</p>
+<div class="equation"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><msub><mi>i</mi><mn>0</mn></msub><mo>=</mo><mn>120</mn><mo>+</mo><mn>3</mn><mo>×</mo><mn>7</mn><mo>=</mo><mn>141</mn><mo separator="true">,</mo><mspace width="2em"/><mrow><mi mathvariant="normal">b</mi><mi mathvariant="normal">y</mi><mi mathvariant="normal">t</mi><mi mathvariant="normal">e</mi><mi mathvariant="normal">O</mi><mi mathvariant="normal">f</mi><mi mathvariant="normal">f</mi><mi mathvariant="normal">s</mi><mi mathvariant="normal">e</mi><mi mathvariant="normal">t</mi></mrow><mo>=</mo><mn>141</mn><mo>×</mo><mn>2</mn><mo>=</mo><mn>282.</mn></mrow><annotation encoding="application/x-tex">i_0=120+3\times7=141,\qquad
+{\rm byteOffset}=141\times 2=282.</annotation></semantics></math></span></div>
+<p>从 141、142、143 三个元素读出 9、12、15，加上基础顶点后得到 49、52、55。假设 UV 单独放一条流，每顶点一个 float2，流的起始字节偏移为 64，则第一个 UV 在 64 + 49 × 8 = 456。剩下两个在 480 和 504。</p>
+<pre><code class="language-text">实例 ID             找这把椅子
+GeometryIndex = 1   找椅面那一段
+PrimitiveIndex = 7  找这一段里的三角形
+IndexBuffer         这次读到 9、12、15
+VertexBuffer        按格式和步长解出三个 UV
+Barycentrics        在这三个顶点中间找到交点
+</code></pre>
+<p>这里每一步都有约定。若绑定进来的索引地址已经挪到段首，120 就不能再加一次。若索引存的是绝对顶点号，40 也不能多加。顶点工厂还可能给出交错流、半精度 UV 或多套坐标。为了少写一次转换，把 16 位索引当 32 位整型读，后续地址会变得很离谱。看抓帧时我会先在缓冲查看器里手算一个三角形，再去核对 Shader。</p>
+<h2 id="s7">插值完为什么还没得到 BaseColor</h2>
+<p>把材质图缩成最简单的几步。拿第一套 UV 乘平铺次数，再采样布纹，最后乘实例颜色。</p>
+<pre><code class="language-hlsl">float2 tiled = InterpolateUV(a, b, c, bary) * 4;
+float3 cloth = AlbedoMap.SampleLevel(ClothSampler, tiled, lod).rgb;
+float3 baseColor = cloth * tint;
+</code></pre>
+<p>上面得到 (0.8,1.2)，Wrap 寻址会去 (0.8,0.2) 附近读，Clamp 就靠近上边界。即使前面每个地址全对，只把采样器设错也能得到不同花纹。若读的是带 sRGB 解释的颜色贴图，还得注意采样返回的值和资源查看器里直接看到的编码值是不是同一种。</p>
+<p>再看那个 lod。光栅像素着色时，相邻像素组成的导数组常常能提供纹理足迹。相邻的两条镜面反射线可以一条打在近处扶手，另一条飞到远墙。把这两次的 UV 直接相减，怎么也代表不了布面上一个像素覆盖多大。光追材质路径要自己处理纹理细节层次，比如给定显式层级、从射线锥估计足迹，或传播微分。具体得看选中的着色路径。</p>
+<p>取宽度 1024 的贴图，某处估算覆盖归一化宽度 1/64，约为 16 个纹素，按简单各向同性模型 log₂16 得第 4 级。把平铺倍数由 1 改到 4，足迹也放大 4 倍，近似层级向粗处再移 2 级。若给所有命中都强制采第 0 级，近看细节很足，远处一移动常常就碎了。</p>
+<p>我在 <code>RayTracingMaterialHitShaders.usf</code> 搜 <code>PrimitiveIndex()</code>，沿着当前排列里的 <code>GetMaterialPixelParameters</code> 等入口，看相交信息怎样参与生成材质参数，再到 <code>GetMaterialBaseColor</code>、<code>GetMaterialRoughness</code> 这些读取。这个顺序也提醒我，读完纹理拿到 BaseColor 以后，和最终返回给摄像机的亮度还差照明与材质响应。</p>
+<h2 id="s8">Inline 的那张表去哪儿了</h2>
 <p>在 UE 里查完整材质路径，可以从 <code>FRayTracingMeshCommand</code> 的绑定跟到命中着色器。相交属性随命中提供，<code>Payload</code> 则在射线调用与被调用的程序之间携带数据，二者的来源不同。</p>
 <p>换到计算着色器里的 <code>RayQuery</code>，遍历结果可以给出实例、几何、三角形和重心坐标。硬件不会就此跳到第 10 号记录执行一段 Closest Hit。想画出椅面，还要在当前着色器里安排几何索引、材质表和纹理访问。</p>
 <p>所以我会把调试图分两张。第一张给椅面和椅腿涂不同的纯色，核对索引。第二张把 UV 的小数部分画进红绿通道。前一张对、后一张断开，就从顶点流和插值开始查。</p>
-<h2 id="s4">延伸阅读</h2>
+<h2 id="s9">载荷、属性和绑定要各放一列</h2>
+<p>当初画图时我把 UV、材质常量、命中距离都放进一个叫 Payload 的盒子。换几个交点就知道这么画有多乱。</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>数据</th>
+<th>谁提供</th>
+<th>同一个三角形上换个命中点</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>当前视图与全局资源</td>
+<td>本次派发的全局绑定</td>
+<td>通常不变</td>
+</tr>
+<tr>
+<td>段、材质需要的局部参数</td>
+<td>命中记录及其可达的资源</td>
+<td>同条记录时可不变</td>
+</tr>
+<tr>
+<td>重心坐标</td>
+<td>三角形相交</td>
+<td>往往会变</td>
+</tr>
+<tr>
+<td>返回的颜色、距离等</td>
+<td>调用者和被调用的程序约定</td>
+<td>按此次计算写回</td>
+</tr>
+</tbody></table></div>
+<p>假设阴影只需要一个二值结果，布料的粗糙度根本没必要塞进返回值。反射如果后面要做降噪，除了辐亮度又可能想保留命中距离。读一段载荷定义时，先去找 TraceRay 返回后哪些字段被真正消费，最容易知道它为什么长成这样。</p>
+<h2 id="s10">换成 RayQuery，再做一次镂空布料</h2>
+<p>给椅面剪一个洞，洞后面放一面白墙。把镂空段配置成需要候选测试。下面只处理内置三角形，用伪代码写出时序。</p>
+<pre><code class="language-hlsl">RayQuery&lt;RAY_FLAG_NONE&gt; q;
+q.TraceRayInline(scene, 0, 0xff, ray);
+while (q.Proceed()) {
+    if (q.CandidateType() == CANDIDATE_NON_OPAQUE_TRIANGLE) {
+        if (PassesCutout(ReadCandidateUV(q)))
+            q.CommitNonOpaqueTriangleHit();
+    }
+}
+if (q.CommittedStatus() == COMMITTED_TRIANGLE_HIT)
+    return ShadeCommittedTriangle(q);
+return Sky(ray.Direction);
+</code></pre>
+<p>候选阶段读到的是正在考虑的那一片，用它的身份和重心坐标去查孔洞。落在洞里就不提交，继续找。最终着色时重新拿已提交交点的数据，可能已经是后面的白墙。遇到硬件当作不透明的三角形时，可以由遍历直接处理，循环体没机会看见每一个三角形。把循环次数当命中数，统计就会错。</p>
+<p>这时最初那三个问题都有了具体答案。红蓝两把椅子靠各自能访问到的参数区分，段内上千个三角形可以共用记录，真正要采哪一个纹素要等交点出现。把遍历挪进计算着色器以后，仍然得给每次查询准备足够的信息来完成这三件事。</p>
+<h2 id="s11">延伸阅读</h2>
 <ul>
 <li><a href="https://microsoft.github.io/DirectX-Specs/d3d/Raytracing.html#indexing-into-shader-tables">Microsoft · Shader Table 索引规则</a></li>
 <li><a href="https://microsoft.github.io/DirectX-Specs/d3d/Raytracing.html#inline-raytracing">Microsoft · Inline Raytracing</a></li>

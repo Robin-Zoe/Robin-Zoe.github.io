@@ -1,0 +1,683 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex,follow">
+  <title>UE 与 NVIDIA 光线追踪学习笔记 · 系列连读 · Zoe</title>
+  <meta name="description" content="在 NvRTX 里追一盏台灯、一片树叶和地板上的一只鞋。把选灯、遍历、着色和降噪分开看。">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="UE 与 NVIDIA 光线追踪学习笔记 · 系列连读">
+  <meta property="og:description" content="在 NvRTX 里追一盏台灯、一片树叶和地板上的一只鞋。把选灯、遍历、着色和降噪分开看。">
+  <link rel="canonical" href="https://robin-zoe.github.io/notes/series-nvrtx/">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2040%2040%22%20fill%3D%22none%22%3E%0A%20%20%3Cg%20stroke%3D%22%23bb522e%22%20stroke-linejoin%3D%22round%22%20stroke-linecap%3D%22round%22%20stroke-width%3D%222.2%22%3E%0A%20%20%20%20%3Cpath%20d%3D%22m20%202%2017%2010-17%2010L3%2012Z%22%20fill%3D%22%23bb522e%22%20fill-opacity%3D%22.09%22%2F%3E%0A%20%20%20%20%3Cpath%20d%3D%22m3%2020%2017%2010%2017-10M3%2028l17%2010%2017-10%22%2F%3E%0A%20%20%20%20%3Cpath%20d%3D%22M20%202v20m-8.5-5%2017-10%22%2F%3E%0A%20%20%3C%2Fg%3E%0A%3C%2Fsvg%3E%0A">
+  <script>try{if(localStorage.getItem('zoe-skin')==='dark')document.documentElement.dataset.skin='dark'}catch{}</script>
+  <link rel="stylesheet" href="../reader.css?v=2">
+  <script src="../reader.js?v=2" defer></script>
+</head>
+<body>
+  <header><a class="brand" href="../../" aria-label="Zoe 主页"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" fill="none">
+  <g stroke="#bb522e" stroke-linejoin="round" stroke-linecap="round" stroke-width="2.2">
+    <path d="m20 2 17 10-17 10L3 12Z" fill="#bb522e" fill-opacity=".09"/>
+    <path d="m3 20 17 10 17-10M3 28l17 10 17-10"/>
+    <path d="M20 2v20m-8.5-5 17-10"/>
+  </g>
+</svg>
+Zoe</a>
+    <a href="../../#articles">学习笔记</a><button id="skin" type="button">深色模式</button></header>
+  <main>
+    <div class="hero">
+      <div><div class="byline">Zoe <span>/</span> <time datetime="2026-03-07">2026.03.07</time> — 2026.06.20</div>
+        <h1><span>学习笔记　/　系列连读　·　4 篇</span>UE 与 NVIDIA 光线追踪</h1></div>
+      <svg viewBox="0 0 300 200" aria-hidden="true" stroke="currentColor" stroke-width="1.2" fill="none" stroke-linejoin="round">
+    <pattern id="dots-2" width="12" height="12" patternUnits="userSpaceOnUse"><circle cx="6" cy="6" r=".7" stroke="none" fill="currentColor" opacity=".22"/></pattern>
+    <rect width="300" height="200" rx="9" fill="url(#dots-2)"/>
+    <path d="M1 12V1H12M288 1H299V12M1 188V199H12M288 199H299V188" opacity=".38"/>
+    <path d="M35 145Q151 115 265 145L173 181Z" fill="var(--wash)"/>
+   <path d="M151 151L39 39" stroke-dasharray="3 4" opacity=".54"/><path d="M151 151L67 51" stroke-dasharray="3 4" opacity=".54"/><path d="M151 151L95 63" stroke-dasharray="3 4" opacity=".54"/><path d="M151 151L123 39" stroke-dasharray="3 4" opacity=".54"/><path d="M151 151L151 51" stroke-dasharray="3 4" opacity=".54"/><path d="M151 151L179 63" stroke-dasharray="3 4" opacity=".54"/><path d="M151 151L207 39" stroke-dasharray="3 4" opacity=".54"/><path d="M151 151L235 51" stroke-dasharray="3 4" opacity=".54"/><path d="M151 151L263 63" stroke-dasharray="3 4" opacity=".54"/>
+   <circle cx="39" cy="39" r="4" fill="var(--paper)"/><circle cx="67" cy="51" r="9" fill="var(--paper)"/><circle cx="95" cy="63" r="7" fill="var(--paper)"/><circle cx="123" cy="39" r="5" fill="var(--paper)"/><circle cx="151" cy="51" r="10" fill="var(--paper)"/><circle cx="179" cy="63" r="8" fill="var(--paper)"/><circle cx="207" cy="39" r="6" fill="var(--paper)"/><circle cx="235" cy="51" r="4" fill="var(--paper)"/><circle cx="263" cy="63" r="9" fill="var(--paper)"/>
+   <path d="M43 119 80 85 132 108 79 135Z" fill="var(--paper)"/><path d="M43 119V140L79 156 132 130V108 M79 135V156" fill="var(--wash)"/>
+   <path d="M207 113 228 74 256 105 237 147Z" fill="var(--accent)" fill-opacity=".13"/><path d="M207 113 256 105M228 74 237 147"/>
+   <path d="M222 168 151 151 179 63" stroke="var(--accent)" stroke-width="1.9"/><circle cx="179" cy="63" r="20" stroke="var(--accent)" stroke-width="1.9" stroke-dasharray="2 5"/>
+   <circle cx="151" cy="151" r="5" fill="var(--accent)" stroke="none"/><circle cx="179" cy="63" r="9" fill="var(--accent)" stroke="none"/></svg>
+    </div>
+    <div class="layout">
+      <aside>
+        <button id="tocSwitch" type="button" aria-expanded="false" aria-controls="toc">全系列目录<span aria-hidden="true">＋</span></button>
+        <nav id="toc" aria-label="本文目录"><span>全系列目录</span><a href="#nvrtx-frame">01　在一帧里找到 NvRTX</a><a href="#many-lights">02　RTXDI 怎么从许多灯里选一盏</a><a href="#opacity">03　叶子上的洞，交给谁来判断</a><a href="#denoising">04　给 NRD 的倒影还缺什么</a></nav>
+      </aside>
+      <article><p>在 NvRTX 里追一盏台灯、一片树叶和地板上的一只鞋。把选灯、遍历、着色和降噪分开看。</p><section class="chapter"><h2 id="nvrtx-frame">在一帧里找到 NvRTX</h2>
+      <div class="chapter-meta"><a href="../nvrtx-frame/">2026.03.07　单篇阅读 ↗</a></div>
+      <details class="local-toc"><summary>本篇目录</summary><a href="#nvrtx-frame-s1">第一个交点已经给了我</a><a href="#nvrtx-frame-s2">相机、地板、墙、灯，先把路径写短一点</a><a href="#nvrtx-frame-s3">光栅化已经画出地板，为什么还要为地板建 BLAS</a><a href="#nvrtx-frame-s4">一份场景，几种不同的问题</a><a href="#nvrtx-frame-s5">从总开关走到实际选择</a><a href="#nvrtx-frame-s6">跟一盏能移动的台灯</a><a href="#nvrtx-frame-s7">候选记录和颜色图怎么区分</a><a href="#nvrtx-frame-s8">从抓帧里认出一次派发</a><a href="#nvrtx-frame-s9">初始采样那次派发去哪儿了</a><a href="#nvrtx-frame-s10">留一张可以照着填的单帧记录</a><a href="#nvrtx-frame-s11">延伸阅读</a></details>
+      <p>打开 NVIDIA 的 UE 分支，搜“RayTracing”，能跳到好几处发射射线的地方。搜“PathTracer”，又能找到不止一种路径追踪。光看文件名，我很难把它们拼成一帧。</p>
+<p>我给自己定了个很小的目标。选一个地板像素，弄清楚谁找到了它，谁给它选灯，谁又给它算了间接光。</p>
+<p>这次我换了个读法。先把问题写成几行，中间空的位置让一帧里的资源来填。</p>
+<pre><code class="language-text">屏幕 (x,y)     →  哪个表面 P
+P 和整屋的灯   →  选到了哪个光源上的哪一点
+P 和那个光点   →  中间有没有遮挡，能收到多少光
+P 和房间其余面 →  绕过来的那份光怎么算
+两份带噪信号   →  用什么依据还原成当前帧
+</code></pre>
+<p>之前专门看光追几何，一上来就习惯去找 BuildAccelerationStructure。现在要追一盏灯，先看 Build 反而不知道什么时候该停。那盏灯的位置、面积、发光强度和被选中的机会，未必有一样能从这次 Build 的输入里直接读出来。</p>
+<h3 id="nvrtx-frame-s1">第一个交点已经给了我</h3>
+<p>在这里看的延迟渲染路径里，三角形已经经过光栅化。地板的深度、法线、粗糙度等信息可以从深度缓冲和 GBuffer 取得。用它们还原出来的表面点 P，相当于已经拿到了从相机看出去的第一个可见点。</p>
+<p>于是下面两句话可以同时成立。主可见性由光栅化确定，后面的光照计算又调用了 <code>DispatchRays</code>。派发的线程从屏幕坐标找到 P，接着从 P 朝灯、墙面或其他方向发射射线。</p>
+<p>我以前看到讲义里的“光栅化主射线”，一直想找那次从相机发出的 <code>TraceRay</code>。顺着 Shader 最开头对场景深度的读取往回走，答案反而更直接。</p>
+<h3 id="nvrtx-frame-s2">相机、地板、墙、灯，先把路径写短一点</h3>
+<p>把相机叫 E，地板叫 P，白墙叫 Q，灯面上的点叫 L。约定按从眼睛出发的顺序写，光能实际从右往左传。</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>路径</th>
+<th>从 P 看出去要解决的事</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>E → P → L</td>
+<td>我能直接看到灯的哪一部分</td>
+</tr>
+<tr>
+<td>E → P → Q → L</td>
+<td>白墙把多少灯光反到了地板上</td>
+</tr>
+<tr>
+<td>E → P → Q → 远处环境</td>
+<td>墙从环境里收到的光还有多少能回来</td>
+</tr>
+</tbody></table></div>
+<p>第一条 P 到 L 通常可以直接构造一个灯光样本，然后沿有限线段判断遮挡。第二条先要决定往什么方向找 Q。找到了 Q，那里又有自己的法线和材质，还能再做一次直接光采样。这样，“对某一点算直接光”这件事也可以嵌在整个像素的间接光估计内部。</p>
+<p>给第二条路径定一组数字。假设在 Q 求得朝 P 返回的辐亮度为 3，P 是反照率 0.6 的理想漫反射，用余弦分布抽到指向 Q 的方向。按单样本估计，这一项是</p>
+<div class="equation"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><mfrac><mrow><mo stretchy="false">(</mo><mn>0.6</mn><mi mathvariant="normal">/</mi><mi>π</mi><mo stretchy="false">)</mo><mtext> </mtext><mn>3</mn><mtext> </mtext><mi>cos</mi><mo>⁡</mo><mi>θ</mi></mrow><mrow><mi>cos</mi><mo>⁡</mo><mi>θ</mi><mi mathvariant="normal">/</mi><mi>π</mi></mrow></mfrac><mo>=</mo><mn>1.8.</mn></mrow><annotation encoding="application/x-tex">\frac{(0.6/\pi)\,3\,\cos\theta}{\cos\theta/\pi}=1.8 .</annotation></semantics></math></span></div>
+<p>若 Q 的 3 里面已经把灯算进去了，在 P 再单独求 P→L 没有重复。两条路线中间差了一堵墙。相反，如果 P 的方向采样也直接看见同一片灯面，又把它的发光全额加上，跟选灯那条路径就可能重叠。后面讲 MIS 时，再回头分这两笔账。</p>
+<h3 id="nvrtx-frame-s3">光栅化已经画出地板，为什么还要为地板建 BLAS</h3>
+<p>让 P 前面多放一面镜子。主相机从上往下看到地板，第一交点可以由深度图给出。可镜子发出的反射线、墙上 Q 发出的间接光线、灯旁边一片玻璃发出的折射线，仍有可能打回地板。只在深度图中保留主视角最近一层，回答不了这些方向的查询。</p>
+<p>反过来，临时把地板从可追踪实例中去掉，主视图里的地板也可能照样存在。只要光栅化还画它、GBuffer 还能读，甚至能从它上面顺利发出一条影子射线。此时若用一幅主画面证明地板已经在 TLAS 里，证据就差了一步。我更愿意从别处向它发条线，看返回的实例与段号。</p>
+<p>读一帧时我会把两套输入并排放。屏幕这一侧看 SceneDepth、GBuffer、速度和当前视口。场景这一侧看光追实例、几何、灯表以及命中时能访问的材质。屏幕上表面点 P 刚好是两侧开始交换信息的位置。</p>
+<h3 id="nvrtx-frame-s4">一份场景，几种不同的问题</h3>
+<p>硬件光追给了我查几何的办法。NvRTX 是集成了一组 NVIDIA 图形技术的 UE 分支。RTXDI 是采样光照相关的开发套件，里面能用到 ReSTIR 这一系列重采样方法。这几个名字放在一张图上时，指的东西大小差得挺远。</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>我在 P 想查什么</th>
+<th>可以找的入口</th>
+<th>结果往哪里走</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>哪盏灯值得查可见性</td>
+<td><code>RenderSampledDirectLighting</code></td>
+<td>直接光的采样与求值</td>
+</tr>
+<tr>
+<td>反弹过来的光怎样估计</td>
+<td><code>RenderSampledIndirectLighting</code></td>
+<td>间接漫反射、高光等信号</td>
+</tr>
+<tr>
+<td>这一帧的噪点怎样处理</td>
+<td>降噪器接入处</td>
+<td>重建后的光照信号</td>
+</tr>
+</tbody></table></div>
+<p>这些入口来自我阅读的 NvRTX 集成。换到 UE 原生分支，不能仅凭同名的光追开关就推断这些 Pass 也会执行。</p>
+<h3 id="nvrtx-frame-s5">从总开关走到实际选择</h3>
+<p>我手上的资料混有几版 NvRTX，找名字时很容易遇到重命名。下面按我读到的这一套集成走，查别的版本可以从表里的资源关系倒推。</p>
+<p>第一处在 <code>DeferredShadingRenderer.cpp</code>。沿 <code>ShouldRenderSampledDirectLighting(ViewFamily)</code> 找实际的调用点，再跳进 <code>SampledDirectLighting.cpp</code>。能看到先问平台和视图族支不支持采样光照，再把直接光设置和这条实现需要的完整光追管线能力交给效果判断。某张卡支持 Inline Ray Query，和这个直接光入口一定能打开，中间还隔着这些条件。</p>
+<p>第二处在 <code>IndirectLightRendering.cpp</code>。找 <code>ShouldRenderSampledIndirectLighting</code>，看这一视图的输入是否有效，以及实际选择的间接光方法。再到 <code>SampledIndirectLighting.cpp</code>，会遇到分开的初始采样、时域、空域、着色，也能搜到 <code>RealTime Path Tracer</code>。把所有搜到的事件顺着文件行号串成流程图，等于把不同选项都打开了一遍。</p>
+<p>第三处我单列灯的准备工作。<code>SampledLightRendering.cpp</code> 可以搜到天空亮度分布、灯光预采样和 ReGIR 一类工作。RayGen 里读到一组已经压好的灯参数，回它的调用处未必找得到原始数据生成过程。要沿绑定的缓冲往上找生产者。</p>
+<pre><code class="language-text">视图与平台条件 ─┬─ 直接光方法 → 读 GBuffer、灯表、候选历史
+                └─ 间接光方法 → 读可见表面、追后续路径
+几何准备 ────────── 向需要场景查询的阶段提供可追踪几何
+灯数据准备 ──────── 向选灯和求值提供光源参数与分布
+</code></pre>
+<p>这张图故意没画成一条从上到下的时间线。它表示谁需要什么，渲染图真正的执行顺序要回到这一帧去看。</p>
+<h3 id="nvrtx-frame-s6">跟一盏能移动的台灯</h3>
+<p>设上帧灯表里 0、1、2 分别代表壁灯、台灯、吊灯。台灯在像素 P 上一次胜出，在历史记录里留了编号 1。切到这一帧，壁灯被移除，灯表紧凑排列为台灯、吊灯。现在把历史编号 1 原封不动地拿来读，会出现什么？</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>上帧编号</th>
+<th>原对象</th>
+<th>本帧要找的编号</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>0</td>
+<td>壁灯</td>
+<td>已经不存在</td>
+</tr>
+<tr>
+<td>1</td>
+<td>台灯</td>
+<td>0</td>
+</tr>
+<tr>
+<td>2</td>
+<td>吊灯</td>
+<td>1</td>
+</tr>
+</tbody></table></div>
+<p>即便相机没动，P 的法线、深度、速度全都一致，台灯也会凭空变成吊灯。所以时域复用至少有两个坐标问题。一个是从当前像素找历史像素，另一个是把上帧选中的对象放回本帧的数据排列里。两者都对上以后，台灯若转了方向，还得拿现在的灯参数重新评价。</p>
+<p>从这个小例子出发去读历史资源，看到一张上一帧灯表或一份索引映射时就不会急着删掉。具体集成可以用稳定 ID、前后帧映射或别的办法保证身份。判断标准很简单，拿旧样本找回来的到底还是不是那盏台灯。</p>
+<h3 id="nvrtx-frame-s7">候选记录和颜色图怎么区分</h3>
+<p>给这一像素放两份储存位置。第一份暂记灯编号 7、灯面坐标 (0.3,0.6)、有效候选数和归一化权重。第二份记一组线性 RGB。把第一份当三通道图打开，看到的条纹可能只是灯编号的某几位。把第二份当候选复用，则连灯在哪里都不知道，根本没法重新测遮挡。</p>
+<p>我在 <code>EvaluateSampledDI.usf</code> 顺着 <code>EvaluateSampledDirectLightingRGS</code> 读。先找 <code>ReadReservoirData</code>，记下 PixelCoord、InputSlice 和循环里的 Reservoir 编号。再看这个样本如何在当前表面求值，如何写到 <code>RWDiffuseUAV</code> 和高光结果，最后还有 <code>WriteReservoirHistoryData</code>。同一次工作可以同时写给这一帧的画面和下一帧的选择过程。</p>
+<p>假定每个像素有两份估计，第一份给了 (4,2,0)，第二份给了 (0,2,2)，均权合起来是 (2,2,1)。这里除以的是独立保存并参与这次平均的估计份数。每个储存位置里面可能已经处理过几十个候选。再把最终颜色除以那个候选总数，灯会随着提高采样设置越变越暗。</p>
+<h3 id="nvrtx-frame-s8">从抓帧里认出一次派发</h3>
+<p>假设在事件列表里看到 <code>ShadeSamples</code>。名字很宽泛，我通常会点开它的输入。读到了候选光源记录、表面数据、灯光缓冲，又输出漫反射和高光纹理，这就很像对选中样本做最终求值的地方。</p>
+<p>回到 C++，可以从 <code>SampledDirectLighting.cpp</code> 里的着色器注册找到 <code>EvaluateSampledDI.usf</code>。再往前翻它读的 Reservoir 是谁写的，比从一大段构建 TLAS 的代码一直追到这里省事得多。</p>
+<p>还要分清“能搜到”和“本帧执行了”。同一套源码里可以同时有 Lumen、采样间接光和单独的路径追踪器。打开一个场景，具体走到哪一支，要看视图的选择条件和真正发出去的工作。</p>
+<h3 id="nvrtx-frame-s9">初始采样那次派发去哪儿了</h3>
+<p>我会先记一套分开的事件，再故意找一个能让它变短的条件。直接光这边有 <code>CreateInitialSamples</code>、<code>TemporalResample</code>、<code>SpatialResample</code> 和 <code>ShadeSamples</code> 这类名字。配置允许融合时，可以看到带 <code>FusedInitialCandidateAnd</code> 前缀的时间重采样。它把新候选的工作挪到了同一次派发里。</p>
+<p>在 C++ 查 <code>bUseFusedSampling</code> 附近，能看到时域采样有没有启用、是不是相机切换、这个 Reservoir 有没有可用的上一帧历史等条件。设刚才还在大厅里走，现在一下切到门外。第一帧没有可靠的前一视角，跟接下来几帧的事件长度可能不同。只凭少一个事件就断言有一帧没发新样本，很容易误判。</p>
+<p>融合能省到什么？假定一份中间结果每像素 16 字节，分辨率 1920 × 1080，一次全部写出再全部读回，逻辑读写量约 63.3 MiB。如果生产和消费放到同一个线程内，这趟中间读写有机会避免。但旧的历史要读，给下一帧的新历史要写，融合后的程序也可能更占寄存器。这里算的只是示意布局的逻辑流量，不能拿它当显存控制器实测带宽。</p>
+<h3 id="nvrtx-frame-s10">留一张可以照着填的单帧记录</h3>
+<p>如果只能在抓帧里停五次，我会这样做。</p>
+<ol>
+<li>在读取 SceneDepth 的地方记下 P 的像素地址、视口起点与线性深度。切到降分辨率路径以后再检查一次对应关系。</li>
+<li>找候选记录的第一位写者，解出一个有效样本的灯编号和灯面坐标。确认现在读的 Slice 是本轮写入的那份。</li>
+<li>到时间重采样处，检查历史是否有效、读的是哪个像素和哪一版灯数据。没有历史时单独记首帧。</li>
+<li>在着色处把选中的灯、当前表面响应、阴影结果和最终权重各留一个数。积起来能不能解释原始光照信号？</li>
+<li>最后看降噪和合成。某些信号会先去除材质项、采用预曝光，直接拿中间值和最终显示的颜色相减没有可比性。</li>
+</ol>
+<p>现在看到一张地板被照得很花的截图，我最想先打开的是第 2 和第 4 步。如果每次都抽到隔墙的吊灯，后面再强的滤波也只能在一串零里面找信息。下一篇就先处理怎么抽灯。</p>
+<h3 id="nvrtx-frame-s11">延伸阅读</h3>
+<ul>
+<li><a href="https://developer.nvidia.com/game-engines/unreal-engine/rtx-branch">NVIDIA · Unreal Engine 的 RTX 分支</a></li>
+<li><a href="https://github.com/NVIDIA-RTX/RTXDI">NVIDIA · RTXDI SDK 与示例</a></li>
+</ul>
+</section>
+<section class="chapter"><h2 id="many-lights">RTXDI 怎么从许多灯里选一盏</h2>
+      <div class="chapter-meta"><a href="../many-lights/">2026.04.11　单篇阅读 ↗</a></div>
+      <details class="local-toc"><summary>本篇目录</summary><a href="#many-lights-s1">第一种做法，掷一次四面骰子</a><a href="#many-lights-s2">“抽到灯”只算了一半</a><a href="#many-lights-s3">从灯板上选点，和从桌上选方向，怎样换单位</a><a href="#many-lights-s4">走廊和大厅能不能共用一份灯表</a><a href="#many-lights-s5">把 ReGIR 缩到只有一个格子</a><a href="#many-lights-s6">已经在格子里挑过了，像素为什么又挑一遍</a><a href="#many-lights-s7">在 Shader 里跟住那盏灯</a><a href="#many-lights-s8">按一帧实际的读写把候选接起来</a><a href="#many-lights-s9">一个很容易被“多采几次”掩盖的反例</a><a href="#many-lights-s10">延伸阅读</a></details>
+      <p>先把灯的数量减到四盏。一盏在桌面上方，两盏在走廊，一盏隔着厚墙。假如每次都均匀挑一盏灯，再朝它发一条阴影射线，桌上那盏台灯只有四分之一的机会被抽到。</p>
+<p>如果我直接挑最亮的台灯呢？这次桌面大概好看了，但另外三盏灯只要有一盏也能照到桌子，结果就少了一项。</p>
+<p>把四盏灯依次叫 A、B、C、D。固定桌上一个点，暂时连光源形状都不管，假设把每盏灯的精确贡献全算出来，是 12、3、1、0。纸面上有答案 16，接下来给自己加个限制，每次只许为一盏灯付完整求值和遮挡的代价。</p>
+<h3 id="many-lights-s1">第一种做法，掷一次四面骰子</h3>
+<p>设抽到第 k 盏的概率为 pₖ，查出它的真实贡献记作 Fₖ。如果每次直接返回 Fₖ，均匀去选，长期平均只有 (12+3+1+0)/4=4。我想估的是总和，少了整整四倍。把抽中后的返回值除以抽中它的概率，重新列张表。</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>灯</th>
+<th align="right">真值</th>
+<th align="right">均匀抽取的返回值</th>
+<th align="right">给它换一个概率</th>
+<th align="right">改完的返回值</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>A</td>
+<td align="right">12</td>
+<td align="right">48</td>
+<td align="right">0.60</td>
+<td align="right">20</td>
+</tr>
+<tr>
+<td>B</td>
+<td align="right">3</td>
+<td align="right">12</td>
+<td align="right">0.20</td>
+<td align="right">15</td>
+</tr>
+<tr>
+<td>C</td>
+<td align="right">1</td>
+<td align="right">4</td>
+<td align="right">0.10</td>
+<td align="right">10</td>
+</tr>
+<tr>
+<td>D</td>
+<td align="right">0</td>
+<td align="right">0</td>
+<td align="right">0.10</td>
+<td align="right">0</td>
+</tr>
+</tbody></table></div>
+<p>左边四种结果各占 1/4，右边按新概率加起来也是 12+3+1=16。差别可以直接从方差里看出来。均匀时二阶矩是 (48²+12²+4²)/4=616，减掉 16²，方差为 360。改过后是 0.6×400+0.2×225+0.1×100−256=39。两边每次都只精算了一盏灯。</p>
+<p>如果提前知道 F，设概率为 12/16、3/16、1/16、0。所有可能抽到的灯都会返回 16，一点也不抖。可要提前知道 D 被墙挡着，可能就得先把昂贵的可见性算了。这道练习的难点就在这里。得在还不知道最后结果时，便宜地猜出哪些灯值得精算。</p>
+<h3 id="many-lights-s2">“抽到灯”只算了一半</h3>
+<p>把台灯换成长条形面光源。选到这盏灯以后，还要决定采样它的哪个位置。设灯的编号为 k，面上的点是 y，按面积写提议密度就是</p>
+<div class="equation"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><mi>q</mi><mo stretchy="false">(</mo><mi>k</mi><mo separator="true">,</mo><mi>y</mi><mo stretchy="false">)</mo><mo>=</mo><mi>p</mi><mo stretchy="false">(</mo><mi>k</mi><mo stretchy="false">)</mo><mtext> </mtext><msub><mi>q</mi><mi>A</mi></msub><mo stretchy="false">(</mo><mi>y</mi><mo>∣</mo><mi>k</mi><mo stretchy="false">)</mo></mrow><annotation encoding="application/x-tex">q(k,y)=p(k)\,q_A(y\mid k)</annotation></semantics></math></span></div>
+<p>例如以 1/4 的概率抽到一块面积 2 平方米的灯板，然后在板上均匀取点，联合密度是每平方米 1/8。把选灯概率漏掉，亮度就会随着灯的数量莫名其妙地变化。</p>
+<p>这道题用的是面积测度。如果另一种采样方法从桌面按立体角取方向，要比较这两种提议的密度，得先统一单位。点光源又要按离散事件处理，不能给它硬套一个面积。</p>
+<h3 id="many-lights-s3">从灯板上选点，和从桌上选方向，怎样换单位</h3>
+<p>在桌上取 P，灯面小块的中心是 Y。它离 P 为 r，法线为 nₗ。ω 从 P 指向 Y。先把面积 dA 正投影到垂直于视线的平面，再除以距离平方，得到它在 P 眼里占的立体角。</p>
+<div class="equation"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><mi>d</mi><mi>ω</mi><mo>=</mo><mfrac><mrow><mi mathvariant="normal">∣</mi><msub><mi>n</mi><mi>l</mi></msub><mo>⋅</mo><mo stretchy="false">(</mo><mo>−</mo><mi>ω</mi><mo stretchy="false">)</mo><mi mathvariant="normal">∣</mi></mrow><msup><mi>r</mi><mn>2</mn></msup></mfrac><mi>d</mi><mi>A</mi><mo separator="true">,</mo><mspace width="2em"/><msub><mi>q</mi><mi>ω</mi></msub><mo>=</mo><msub><mi>q</mi><mi>A</mi></msub><mfrac><msup><mi>r</mi><mn>2</mn></msup><mrow><mi mathvariant="normal">∣</mi><msub><mi>n</mi><mi>l</mi></msub><mo>⋅</mo><mo stretchy="false">(</mo><mo>−</mo><mi>ω</mi><mo stretchy="false">)</mo><mi mathvariant="normal">∣</mi></mrow></mfrac><mi mathvariant="normal">.</mi></mrow><annotation encoding="application/x-tex">d\omega=\frac{|n_l\cdot(-\omega)|}{r^2}dA,\qquad
+q_\omega=q_A\frac{r^2}{|n_l\cdot(-\omega)|}.</annotation></semantics></math></span></div>
+<p>假设两平方米灯板正对桌面，选中灯板的概率仍为 1/4，样本离桌子 4 米。联合面积密度是 1/8，折成立体角密度就是每球面度 2。密度大于 1 很正常，乘上对应的小块立体角才是概率。把灯板斜过来，灯面余弦变成 0.5，同样面积在桌上看来只占一半的角度，方向密度升到 4。</p>
+<p>我曾经把几何衰减同时写在贡献和密度两边，多除了一次距离平方。用下面两种写法可以立刻验出来。令 B 表示发射辐亮度、BRDF、桌面余弦与可见性的乘积，假定只看灯的发光正面。</p>
+<div class="equation"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><mfrac><mrow><mi>B</mi><mtext> </mtext><mi mathvariant="normal">∣</mi><msub><mi>n</mi><mi>l</mi></msub><mo>⋅</mo><mo stretchy="false">(</mo><mo>−</mo><mi>ω</mi><mo stretchy="false">)</mo><mi mathvariant="normal">∣</mi></mrow><mrow><msup><mi>r</mi><mn>2</mn></msup><mtext> </mtext><mi>q</mi><mo stretchy="false">(</mo><mi>k</mi><mo separator="true">,</mo><mi>y</mi><mo stretchy="false">)</mo></mrow></mfrac><mo>=</mo><mfrac><mi>B</mi><mrow><msub><mi>q</mi><mi>ω</mi></msub><mo stretchy="false">(</mo><mi>k</mi><mo separator="true">,</mo><mi>ω</mi><mo stretchy="false">)</mo></mrow></mfrac><mi mathvariant="normal">.</mi></mrow><annotation encoding="application/x-tex">\frac{B\,|n_l\cdot(-\omega)|}{r^2\,q(k,y)}
+=\frac{B}{q_\omega(k,\omega)} .</annotation></semantics></math></span></div>
+<p>刚才正对时左边是 B × (1/16) / (1/8)，右边是 B/2。两种写法必须相等。对于可由不同灯面或不同策略生成的事件，还得先约定是不是同一个样本、一个方向能对应几个点，这里仅算指定灯板上的一块。</p>
+<p>再回到长条灯。记住抽中了 7 号灯，却把它上面的 UV 丢掉，下一帧在另一端重新选一个点，窗框可能刚好遮住那一端。光源还是原来那盏，采样事件已经变了。读 <code>sampleRef</code> 时，灯的身份和样本在发光面上的位置要放在一起看。</p>
+<h3 id="many-lights-s4">走廊和大厅能不能共用一份灯表</h3>
+<p>ReGIR 的思路很适合画在平面图上。把一层楼分成若干空间区域，先给区域预选一批可能有贡献的灯。一个像素还原出自己在世界里的位置后，就有机会从附近区域的候选里抽样。</p>
+<p>它能让大厅里的像素少花些力气抽走廊尽头的小灯。但同一个区域里，桌面朝上，桌底朝下，两边对同一盏灯的响应相差很大。区域里有这盏灯，像素仍然要结合自己的法线和材质重新评价。预选本身带来的抽样权重也要跟着样本传下来。</p>
+<h3 id="many-lights-s5">把 ReGIR 缩到只有一个格子</h3>
+<p>假设这个区域只抽两次候选，底层分布是四盏灯均匀抽。这一次碰巧抽到台灯 A、走廊灯 B。为了不让区域预选也查每个像素的全部材质，先给这两盏灯算粗略分数 6 和 2。分数用 h 表示，把它和提议概率分开。</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>候选</th>
+<th align="right">h</th>
+<th align="right">q</th>
+<th align="right">h/q</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>A</td>
+<td align="right">6</td>
+<td align="right">1/4</td>
+<td align="right">24</td>
+</tr>
+<tr>
+<td>B</td>
+<td align="right">2</td>
+<td align="right">1/4</td>
+<td align="right">8</td>
+</tr>
+</tbody></table></div>
+<p>已有权重和 24，新来的 B 占 8/(24+8)=1/4，用这个概率替换 A。结束时只留一盏灯。假设 A 留下，给后面用的校正量是 (24+8)/(2×6)=8/3。若 B 留下，变成 32/(2×2)=8。为什么同一个格子存哪盏灯会改变这个数？</p>
+<p>把桌上的真实贡献再拿回来。若挑到 A，乘完权重是 12 × 8/3=32。若挑到 B，则是 3 × 8=24。固定本次抽出的 A、B，只对这次替换随机数求平均，结果是 0.75×32+0.25×24=30。它应该等于多少？</p>
+<div class="equation"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><mfrac><mn>1</mn><mn>2</mn></mfrac><mrow><mo fence="true">(</mo><mfrac><mn>12</mn><mrow><mn>1</mn><mi mathvariant="normal">/</mi><mn>4</mn></mrow></mfrac><mo>+</mo><mfrac><mn>3</mn><mrow><mn>1</mn><mi mathvariant="normal">/</mi><mn>4</mn></mrow></mfrac><mo fence="true">)</mo></mrow><mo>=</mo><mn>30.</mn></mrow><annotation encoding="application/x-tex">\frac12\left(\frac{12}{1/4}+\frac{3}{1/4}\right)=30.</annotation></semantics></math></span></div>
+<p>这一轮固定候选的答案就是 30。只有再对最初抽到哪两盏灯求期望，才会回到全屋的 16。第一次算到这里我还以为公式偏亮了，后来在纸边把两层随机数圈出来才看清楚。这个小例子下一组笔记会用完整枚举再算一次。</p>
+<p>在 <code>PresampleReGIR.usf</code> 查 <code>PreSampleLightsForGridCS</code>。沿着 WeightSum、SelectedTargetPdf、NumSamples 看最后存入 ReGIRBuffer 的内容。只看这条基础候选流，留下的权重形式和刚才一样。还要留意启用历史和近似归一化时的额外处理。格子保留多个槽位、再在像素侧和别的提议混合时，最后的整套估计不能只抄上面的一个式子。</p>
+<h3 id="many-lights-s6">已经在格子里挑过了，像素为什么又挑一遍</h3>
+<p>设 A 在桌面上方，B 在桌下。对格子来说 A 强、B 弱。桌底像素朝下，A 的入射余弦接近零，B 却正好照在背面。在像素处，要把格子送来的样本连同代表权重一起考虑，再按桌底的材质和法线评分。</p>
+<p>如果格子永远只留最亮的 A，不让 B 有任何被抽到的机会，桌底这一份光永远算不出来。反过来，给每个很小的区域建特别多的候选槽，预处理和存储也会上涨。拿均匀的 32 × 32 × 16 个格子、每格 8 个槽、每槽 16 字节举个规模例子，仅这一组槽位就是 2 MiB。三维每边格子数都翻倍，马上变成 16 MiB，还没算其他表。这是为了算增长率，实际 ReGIR 还有不同的空间布置方式。</p>
+<p>灯光预选能给邻近像素提供共同的起点。共同起点也会引入相关性。一格里偏巧没留下适合桌底的灯，错误可能沿着格子成片出现。只盯着一张平均亮度正常的整图，很难分清随机噪声和这种空间相关的斑块。</p>
+<h3 id="many-lights-s7">在 Shader 里跟住那盏灯</h3>
+<p>读分开的直接光 Pass 时，我用下面这四个文件定位。不同配置可以合并或省去其中一些步骤。</p>
+<pre><code class="language-text">GenerateInitialSamplesDI.usf   生成候选并挑出代表
+ApplyTemporalResamplingDI.usf  尝试上一帧的样本
+ApplySpatialResamplingDI.usf   尝试附近像素的样本
+EvaluateSampledDI.usf          对留下的样本求光照
+</code></pre>
+<p>如果把可见性检查推迟到最后，隔墙的亮灯有时也能在初选中胜出。随后阴影射线打到墙，当前贡献就成了零。结果没有凭空多出光，噪声却可能很大。增加候选数和提前检查可见性解决的是两件事，后者还会用掉射线预算。</p>
+<p>所以我想查一片噪点时，会把“选到了哪盏灯”和“选中后有没有被挡住”分开画。整片区域都选中了隔壁房间的同一盏灯，这张图比最终的黑点好认得多。</p>
+<h3 id="many-lights-s8">按一帧实际的读写把候选接起来</h3>
+<p>我把四个文件各挑出一个最值得停下来的位置。</p>
+<p><strong>初选。</strong> <code>GenerateInitialSamplesDI.usf</code> 里在 <code>ProduceInitialSample</code> 之前看 Options。局部灯、方向光、天空和 BRDF 候选可以有各自的数量。BRDF 方向还受表面是否合法、编译排列是否支持的影响。这些数加起来是准备尝试的候选工作，不能直接等同于最后向灯打了多少条可见性射线。沿 <code>WriteReservoirData</code> 记住输出层。</p>
+<p><strong>时间复用。</strong> <code>ApplyTemporalResamplingDI.usf</code> 里，找到了历史位置还要找回历史灯。假设上一帧和现在看的是同一块桌面，台灯没有移动，但在两帧间改了 Lighting Channel。当前表面不能接受这盏灯，历史样本就不能照旧用。可以沿 <code>LightSample.Pdf</code> 和光照通道掩码判断，再看当前表面给这个旧候选的分数是多少。若代码又回到 PrevSurface 给某个灯打分，常常与校正候选来源有关。</p>
+<p><strong>空间复用。</strong> 把 P 的邻居挪到桌面的另一侧，两边非常相近，法线也一样，一边却恰好有书挡着。几何相似性筛选让它有资格提供候选。书有没有挡住 P 到灯的线，还得站回 P 来看。将相邻像素的最终阴影直接贴过来，一本薄书就足以暴露问题。</p>
+<p><strong>着色。</strong> 在 <code>EvaluateSampledDI.usf</code> 找输入层和真正输出的漫反射、高光结果。拿当前选中的样本回到 P 算，把光源本身的发射、几何、材质、校正权重、遮挡分别记一列。这时灯号没变，像素依然可能因为材质高光很窄而亮度相差很大。</p>
+<h3 id="many-lights-s9">一个很容易被“多采几次”掩盖的反例</h3>
+<p>让 D 躲在墙后，去掉可见性以后给它一个特别高的分数 100。假设另外三盏的分数直接用 12、3、1。若按这些分数成比例分配一次最终抽样，D 占了 100/116，约 86.2% 的时候桌子拿回零。其余三盏无论哪一盏胜出，除完概率都返回 116，长期均值仍是 16。</p>
+<p>这下就能看清“估计值平均正确”和“这一帧能否用来显示”的距离。理想化例子里的方差是 16×116−16²=1600，甚至比最开始均匀抽的 360 还差。要是初选里更卖力地把这盏假亮灯挑出来，给最后的一个槽也帮不上多少忙。</p>
+<p>可以尝试把部分可见性判断往前移，也可以改善区域分布、保留别的提议来源、缩短旧可见性的使用范围。哪一项值得做，取决于一帧里有多少次候选评分、多少次相交查询、最后有多少像素挑到了零贡献的样本。拿这三个数去比，比只盯着灯的总数容易做决定。</p>
+<h3 id="many-lights-s10">延伸阅读</h3>
+<ul>
+<li><a href="https://github.com/NVIDIA-RTX/RTXDI">NVIDIA · RTXDI 示例与集成说明</a></li>
+<li><a href="https://research.nvidia.com/publication/2020-07_spatiotemporal-reservoir-resampling-real-time-ray-tracing-dynamic-direct">Bitterli 等 · ReSTIR 直接光照论文</a></li>
+</ul>
+</section>
+<section class="chapter"><h2 id="opacity">叶子上的洞，交给谁来判断</h2>
+      <div class="chapter-meta"><a href="../opacity/">2026.05.16　单篇阅读 ↗</a></div>
+      <details class="local-toc"><summary>本篇目录</summary><a href="#opacity-s1">只有两个三角形，时间花在哪儿了</a><a href="#opacity-s2">先把一束阴影射线上的开销数一遍</a><a href="#opacity-s3">透明度能不能只看三个顶点</a><a href="#opacity-s4">给三角形再画一层格子</a><a href="#opacity-s5">这个小三角形是怎样定位的</a><a href="#opacity-s6">小格子需要多大空间</a><a href="#opacity-s7">在 UE 中从烘焙端读到 D3D12</a><a href="#opacity-s8">改了材质以后，哪些结果还能沿用</a><a href="#opacity-s9">那 SER 又做了什么</a><a href="#opacity-s10">把八条线程排在纸上</a><a href="#opacity-s11">我会怎样安排树林里的对照</a><a href="#opacity-s12">延伸阅读</a></details>
+      <p>只用两个三角形就能画一片枝叶。把模型切到线框，几乎没什么东西。可从树冠下面朝太阳发射射线，沿途可能要穿过十几张这样的叶片。</p>
+<p>前面讲阴影时，靠一次透明度判断就把孔洞处理好了。到了树林里，贵的恰恰是反复做这件事。</p>
+<p>我先把一片叶子拆成三份数据。第一份是矩形的四个顶点和六个索引，第二份是把叶子贴到矩形上的 UV，第三份是决定哪些地方真的有叶肉的遮罩。用光栅化去看，前面两部分加起来很小。换成光追，从太阳方向往树冠里看，矩形之间却叠得密密麻麻。</p>
+<p>要是只把剪影精确地做成三角形呢？叶缘每个锯齿、虫咬的小孔都要变成几何。放到几百棵树上，顶点、索引、构建和遍历的压力又回来了。这一篇想比较另外一种做法。保留粗三角形，只把可以提早知道的透明度结论附在它上面。</p>
+<h3 id="opacity-s1">只有两个三角形，时间花在哪儿了</h3>
+<p>射线碰到叶片所在的三角形，几何相交测试只知道它落在矩形里。要确认这里是枝干、叶肉还是透明背景，还要找到顶点、插值 UV、采样透明度、和阈值比较。透明就继续找。</p>
+<p>其中有些三角形区域全是透明背景。每条穿过这里的射线都得出相同结论，能不能在准备网格时先把答案存下来？</p>
+<h3 id="opacity-s2">先把一束阴影射线上的开销数一遍</h3>
+<p>为了好算，假设一条线按某个可能的遍历顺序遇到 8 张叶片，每张在当前命中位置各有 1/4 的概率是真叶肉。暂时假定独立，一旦碰到实心部分便可结束。第一张总要试，第二张有 3/4 的机会需要试，第三张是 (3/4)²，依次往后。</p>
+<div class="equation"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><mi mathvariant="double-struck">E</mi><mo stretchy="false">[</mo><mi>N</mi><mo stretchy="false">]</mo><mo>=</mo><mn>1</mn><mo>+</mo><mn>0.75</mn><mo>+</mo><mo>⋯</mo><mo>+</mo><msup><mn>0.75</mn><mn>7</mn></msup><mo>=</mo><mfrac><mrow><mn>1</mn><mo>−</mo><msup><mn>0.75</mn><mn>8</mn></msup></mrow><mrow><mn>1</mn><mo>−</mo><mn>0.75</mn></mrow></mfrac><mo>≃</mo><mn>3.60.</mn></mrow><annotation encoding="application/x-tex">\mathbb E[N]=1+0.75+\cdots+0.75^7
+=\frac{1-0.75^8}{1-0.75}\simeq3.60 .</annotation></semantics></math></span></div>
+<p>八张都穿过去的概率约为 10%。如果遮罩改得更空，只有 1/16 的位置能挡光，期望测试数会升到约 6.45。线框里的三角形一点没增加，屏幕上的树叶看起来还变少了，阴影里需要确认的透明候选却可能更多。现实树叶有空间相关性，遍历顺序也不固定，这里算的是一个容易复核的简化模型。</p>
+<p>再把一次测试拆开。拿实例和段编号找绑定，按三角形编号读索引，解出三个顶点的纹理坐标，重心插值，应用材质里的 UV 变换，选择 Mip，读透明度，与阈值比较。若这次透明，除了一个“请继续找”的答案，没有颜色留给最后的画面。</p>
+<pre><code class="language-text">候选 A  (u,v)=(0.21,0.19)  alpha=0.02  忽略
+候选 B  (u,v)=(0.19,0.54)  alpha=0.11  忽略
+候选 C  (u,v)=(0.57,0.43)  alpha=0.87  接受
+</code></pre>
+<p>这里取裁剪阈值 0.5。这三行是一种可能出现的次序。即使用提前结束，前两次判断也得有人负责。把整片叶子强制当成不透明，第一次就停，干得最少，轮廓却已经变成一张方纸。</p>
+<h3 id="opacity-s3">透明度能不能只看三个顶点</h3>
+<p>做一道小题。给三角形的三个顶点都取 alpha=0，贴图中央画一条宽度只有两个纹素的白色叶脉。顶点结果全是透明，三角形中心却能挡光。再加测三条边的中点，仍然可以把白线放到这六个点之间。</p>
+<p>如果想把一个区域标成“总能穿过”，要保证这个区域所有可能采到的 alpha 都低于阈值。以最简单的单层双线性过滤为例，若连滤波足迹会碰到的所有纹素都小于 0.5，非负且和为一的插值也不会越过 0.5。只测 UV 范围中央，边界外却紧贴一圈白色时，这个保证就没有了。</p>
+<p>也因此，烘焙时的寻址与过滤很重要。UV 从 0.98 走到 1.02，Wrap 会重新读到贴图左边，Clamp 却一直靠在右边。贴图左右边的叶肉分布可以完全不同。只保留一张看起来一模一样的遮罩预览图，不能说明运行时和离线判断一致。</p>
+<h3 id="opacity-s4">给三角形再画一层格子</h3>
+<p>Opacity Micromap（OMM）把三角形细分成许多微三角形，记录各小块的不透明状态。想象拿一片锯齿状叶子盖在格子纸上。</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>微三角形的位置</th>
+<th>可以写入的状态</th>
+<th>遍历时的处理</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>完全在叶肉内部</td>
+<td>不透明</td>
+<td>可按实心区域处理</td>
+</tr>
+<tr>
+<td>完全落在背景里</td>
+<td>透明</td>
+<td>跳过</td>
+</tr>
+<tr>
+<td>横跨叶片轮廓</td>
+<td>未知</td>
+<td>在支持并启用相应测试的路径中进一步判断</td>
+</tr>
+</tbody></table></div>
+<p>细分一级，微三角形数量就变成原来的四倍。格子越小，可能越容易把边界外的区域分出来，存储和构建开销也会变大。动态改变裁剪阈值的溶解材质尤其要小心，烘焙时整块不透明的区域，运行时也许早就消失了。</p>
+<p>四状态表示里的两种未知状态还带有在两状态解释下的倾向。强制简化以后，边缘可能偏实，也可能偏空。用一张全绿的叶子做性能对照，很容易把这部分差别漏掉。</p>
+<h3 id="opacity-s5">这个小三角形是怎样定位的</h3>
+<p>先不看显存里的编码顺序。大三角形顶点叫 A、B、C，三个边的中点依次叫 AB、BC、CA。连起三条中位线，三个角各有一个缩小的三角形，中间还剩一个方向反过来的三角形。</p>
+<pre><code class="language-text">             A
+            / \
+           / 0 \
+         CA-----AB
+         / \ 3 / \
+        / 2 \ / 1 \
+       C-----BC----B
+</code></pre>
+<p>若命中权重 (a,b,c)=(0.7,0.2,0.1)，A 占了一半以上，点就在 A 角。把它换成相对于 (A,AB,CA) 的权重，得到 (2a−1,2b,2c)=(0.4,0.4,0.2)。验证一下，0.4A+0.4(A+B)/2+0.2(C+A)/2 刚好还原原始权重。</p>
+<p>接着在这个小三角形中再分一次。三个新权重全小于 0.5，说明这回落在中间那块。这样沿重心坐标可以一级一级确定所属区域。图里的 0 到 3 只是给读者认位置用的。实际 SDK 的微三角形序号有自己的排序和朝向规则，照着图从上到下平铺会在第二层开始读错。</p>
+<p>为什么不直接在原始 UV 上再查一张低分辨率贴图？这里的附加数据挂在基础三角形上，遍历拿到的重心位置就能对应微区域。两片叶子即使在材质里有不同的 UV 缩放，准备阶段也能各自把覆盖关系烘到它自己的重心域中。代价是这种对应关系要和基础几何一直配套。</p>
+<h3 id="opacity-s6">小格子需要多大空间</h3>
+<p>先忽略压缩、复用、特殊索引、描述符、对齐和构建临时区，只算最朴素的状态位。细分层级 l 时，一个基础三角形有 4ˡ 个微三角形。两状态每个 1 位，四状态每个 2 位。</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>细分层级</th>
+<th align="right">微三角形数</th>
+<th align="right">两状态字节</th>
+<th align="right">四状态字节</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>2</td>
+<td align="right">16</td>
+<td align="right">2</td>
+<td align="right">4</td>
+</tr>
+<tr>
+<td>4</td>
+<td align="right">256</td>
+<td align="right">32</td>
+<td align="right">64</td>
+</tr>
+<tr>
+<td>5</td>
+<td align="right">1024</td>
+<td align="right">128</td>
+<td align="right">256</td>
+</tr>
+<tr>
+<td>6</td>
+<td align="right">4096</td>
+<td align="right">512</td>
+<td align="right">1024</td>
+</tr>
+</tbody></table></div>
+<p>一张矩形叶片两个基础三角形，第 5 级四状态的原始位数摊成 512 字节。十万张互不共享、每张都用这一档，就约为 48.8 MiB。若十万张其实只是少数几份模型的不同实例，不能再把底层数据傻乘十万。还可能有大片全透明或全实心的三角形，不必给每一个都保留一整块状态位。</p>
+<p>那提高一级能把未知状态减到多少？把锯齿先换成一条光滑的斜线。单边分辨率翻倍，线大致穿过两倍数量的格子，总格子数变成四倍，未知区域占比有机会减半。若一张贴图本身就是高频细网，轮廓到处都是，收益就很不一样。建议把完全透明、完全不透明、未知分别画出来，再看多一级值得不值得。</p>
+<p>下面用一片圆形叶肉代替贴图。圆内实心，圆外透明，橙色小三角形跨过轮廓，得留到运行时再判。拖动细分级别时可以同时观察两件事，橙色的面积缩小了，橙色三角形的数量却可能增加。示意只按几何覆盖判定，实际贴图还要考虑滤波足迹。</p>
+<div class="demo" data-lab="leaf"></div>
+<h3 id="opacity-s7">在 UE 中从烘焙端读到 D3D12</h3>
+<p>我先去找 <code>OpacityMicromapSDKBaker.cpp</code>。看这类工具代码有个好处，运行时容易藏在各种结构背后的输入，在描述烘焙任务时得一次说明白。挑一个 LOD、一段网格，把索引、纹理坐标、透明度纹理、过滤和寻址、动态细分尺度、最大级别逐个标在旁边。</p>
+<pre><code class="language-text">基础三角形顺序、UV、遮罩和裁剪约定
+         ↓  烘焙
+微区域状态、描述信息、把基础图元映射到这些数据的索引
+         ↓  随对应几何准备
+底层构建使用的 Micromap 数据和关联关系
+         ↓  遍历
+已知区域直接作决定，边界按当前模式处理
+</code></pre>
+<p>回到 <code>D3D12RayTracing.cpp</code> 找 <code>GeometryUsesOpacityMicromap</code>，再顺着 Segment 上的信息去看能力、启用标记和实际构建所用数据。会见到按段准备的直方图、索引缓冲和数组数据。统计里有多少种格式、多少个不同细分级别，会影响底层准备空间的方式。仅看到编辑器里生成了一份烘焙产物，还不能断言当前选中 LOD 的 BLAS 用上了它。</p>
+<p>换 LOD 是个很好的检查点。近处叶片由两个三角形拼成，远处把几张合成一张新卡片。哪怕两者看上去非常接近，基础三角形的顺序、UV 和覆盖已经换了。沿用旧映射，射线可能拿一片叶缘的透明状态去查另一片的中心。</p>
+<h3 id="opacity-s8">改了材质以后，哪些结果还能沿用</h3>
+<p>把叶子变黄，若只改 BaseColor，透明度表达式完全一样，原覆盖判断就有继续使用的依据。把整片叶子跟着风平移，UV 仍跟着同一个三角形走，也有可能保持遮罩关系。几何有没有按新位置更新要另外查。把遮罩本身拿去做世界坐标溶解，情况马上就变了。</p>
+<p>假设烘焙时某小块 alpha 在 0.6 到 0.8 之间，裁剪阈值 0.5，被标为实心。运行时阈值动画升到 0.75，这块内部已有一部分能穿过。若遍历相信它仍全实，后面的材质逻辑根本没有机会纠正这次接受。此时要重新评估烘焙范围、把不确定区域留给运行时，或直接让该材质走兼容路径。动的是贴图坐标、阈值还是只动颜色，结论完全不同。</p>
+<h3 id="opacity-s9">那 SER 又做了什么</h3>
+<p>假设一批反射射线同时出发，一部分打到枝叶，一部分打到玻璃，剩下的打到石头。命中后各自要执行的代码和读取的资源差得很远。Shader Execution Reordering 给了执行器重新组织工作的机会，让接下来做相似着色的线程更有机会一起执行。</p>
+<p>OMM 能减少一些本来需要判断透明度的候选。SER 关心的是剩下的工作怎样一起执行。两者都不会替一个原本缺少透明度求值的材质路径补出正确的裁剪逻辑。</p>
+<p>所以当树冠投出一整块方形阴影时，我会先找一条本该穿过孔洞的射线，看看它在哪一步被接受了。等叶子的形状对了，才有必要数省下了多少次材质求值。</p>
+<h3 id="opacity-s10">把八条线程排在纸上</h3>
+<p>假定简化的一组只有四条线程，一起执行两组。A 表示要跑一大段树叶材质，B 表示简单石头。先不考虑缓存和调度开销，只看分支需要几次。</p>
+<pre><code class="language-text">原分组  [A B A B] [B A B A]
+重排后  [A A A A] [B B B B]
+</code></pre>
+<p>原分组两边都可能要先让 A 执行，再让 B 执行，各有一半通道闲着。若下一段真正能按材质聚到一起，就有机会让一组只走 A、另一组只走 B。真实 GPU 的执行宽度、重排范围和是否采用提示都由具体实现决定。这里的四条只是把分歧画出来，不能用来推出帧时间能减半。</p>
+<p>在 NvRTX 的 <code>PathTracingCore.ush</code> 搜 <code>NvReorderThread</code>，我关心的是它放在什么位置。遍历先得到 Hit Object，接下来有机会根据命中信息和一致性提示重排，再通过 <code>NvInvokeHitObject</code> 进入后面的命中处理。这让相交和执行重着色工作之间出现了一个可以调整分组的地方。前面已经花掉的透明候选判断，并不会因为后面的重排自动退回来。</p>
+<p>把重排点往后放也有代价。若跨过这个点要保留一大串局部变量，保存和恢复状态就有压力。若所有射线原本都撞到同一面简单墙，分歧很小，重排能拿回来的时间也少。看见一处重排调用，先问下一段代码到底有多不一致。</p>
+<h3 id="opacity-s11">我会怎样安排树林里的对照</h3>
+<p>先固定相机、光源、LOD 和采样序列。用一张叶片的近景验证孔洞、细枝、贴图接缝和最细一层叶缘，再退到整片树冠。近景发现错误最容易，远景才有代表性的候选数量和纹理足迹。</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>组别</th>
+<th>重点看什么</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>保留原候选材质判断</td>
+<td>作为轮廓和遮挡参考</td>
+</tr>
+<tr>
+<td>只改变微遮罩路径</td>
+<td>看未知占比、候选材质工作、显存和构建</td>
+</tr>
+<tr>
+<td>只改变重排</td>
+<td>看后续命中着色的分歧与耗时</td>
+</tr>
+<tr>
+<td>两者一起</td>
+<td>确认前一项减少工作后，后一项还有多少空间</td>
+</tr>
+</tbody></table></div>
+<p>这是一份对照设计，里面没有假设某张显卡能快多少。若第一组就把叶子画成纸片，先把基础相交和材质裁剪做对。若四组轮廓都一致，但树叶倒影随相机移动拖成一片，下一步就轮到看原始反射信号和历史了。</p>
+<h3 id="opacity-s12">延伸阅读</h3>
+<ul>
+<li><a href="https://github.com/NVIDIA-RTX/OMM">NVIDIA · Opacity Micro-Map SDK</a></li>
+<li><a href="https://microsoft.github.io/DirectX-Specs/d3d/Raytracing.html#shader-execution-reordering">Microsoft · Shader Execution Reordering</a></li>
+</ul>
+</section>
+<section class="chapter"><h2 id="denoising">给 NRD 的倒影还缺什么</h2>
+      <div class="chapter-meta"><a href="../denoising/">2026.06.20　单篇阅读 ↗</a></div>
+      <details class="local-toc"><summary>本篇目录</summary><a href="#denoising-s1">这一次有两个距离</a><a href="#denoising-s2">再把两个距离加到刚才那张表</a><a href="#denoising-s3">先看 NRD Pack Inputs</a><a href="#denoising-s4">运动向量里那个负号</a><a href="#denoising-s5">历史留多久</a><a href="#denoising-s6">历史权重大一点，会拖多远</a><a href="#denoising-s7">在 RELAX 里找这几次处理</a><a href="#denoising-s8">把地板花纹从光照里拿出来</a><a href="#denoising-s9">把画面停在哪一步</a><a href="#denoising-s10">给这只鞋安排四次移动</a><a href="#denoising-s11">延伸阅读</a></details>
+      <p>相机固定，地板静止，一个人从镜头左侧走到右侧。把反射关掉，地板上的一块砖连续几帧都没动。打开反射，同一块砖里先是鞋子，过一会儿又变回了墙。</p>
+<p>如果用这块砖的速度去找上一帧，它会指回原地。把历史颜色放心地混进来，鞋子后面就可能拖出一道影子。</p>
+<p>我在纸上画了三帧。P 始终是地板上同一块砖。Q 表示这条镜面反射线出去碰到的东西。假设只观察一个颜色通道，暂时也不加采样噪声。</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>帧</th>
+<th>P 的屏幕位置</th>
+<th>Q 是什么</th>
+<th align="right">反射亮度</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>0</td>
+<td>(500,300)</td>
+<td>白墙</td>
+<td align="right">0.8</td>
+</tr>
+<tr>
+<td>1</td>
+<td>(500,300)</td>
+<td>黑鞋</td>
+<td align="right">0.05</td>
+</tr>
+<tr>
+<td>2</td>
+<td>(500,300)</td>
+<td>白墙</td>
+<td align="right">0.8</td>
+</tr>
+</tbody></table></div>
+<p>若第 1 帧只给新值 10% 权重，P 得到 0.725，黑鞋几乎被抹没了。第 2 帧重新看到墙，结果成了 0.7325，还留着一点灰。如果鞋停在这里好多帧再离开，尾巴会更长。就算输入完全没有噪声，这套做法本身也能把运动弄错。</p>
+<p>下面从接入端开始看。先确认送进降噪器的东西是什么，再说哪些位置有资格用历史。</p>
+<h3 id="denoising-s1">这一次有两个距离</h3>
+<p>从相机看地板，先记录主表面沿视图前向的深度。从地板沿反射方向到鞋面，是反射射线的命中距离。两段距离的起点不同。人走过来时，第一段可以完全不变，第二段却从几米突然缩短到几十厘米。</p>
+<p>在 NRD（NVIDIA Real-Time Denoisers）的接入文档里，除了带噪声的信号，我会特意核对下面几件输入。</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>输入</th>
+<th>要核对的细节</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>ViewZ</td>
+<td>是视空间的线性深度吗，远近和单位对吗</td>
+</tr>
+<tr>
+<td>Normal、Roughness</td>
+<td>法线处于哪个空间，粗糙度如何编码</td>
+</tr>
+<tr>
+<td>Motion Vectors</td>
+<td>从当前帧指向哪一帧，单位是像素、UV 还是世界距离</td>
+</tr>
+<tr>
+<td>Hit Distance</td>
+<td>对应哪一段射线，如何处理未命中，是否已按所用算法的要求归一化</td>
+</tr>
+</tbody></table></div>
+<p>不同算法的打包方式并不通用。接 REBLUR 和 RELAX 时，我会分别看它们的前端打包函数。把一张看上去“灰度挺正常”的距离图交给另一套解码，画面也许还能动，却很难从结果看出参数哪里错了。</p>
+<h3 id="denoising-s2">再把两个距离加到刚才那张表</h3>
+<p>把相机放在原点，设视图空间用正的前向深度来记，P=(3,0,4) 米。ViewZ 是 4 米，往 P 的射线实际长 5 米。假定反射方向已经归一化，打到墙是 6 米，打到鞋是 0.4 米。三个量里，只有最后这个会在人物经过时发生巨变。</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>帧</th>
+<th align="right">ViewZ</th>
+<th align="right">眼睛到 P 的长度</th>
+<th align="right">从 P 开始的 HitT</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>0</td>
+<td align="right">4</td>
+<td align="right">5</td>
+<td align="right">6</td>
+</tr>
+<tr>
+<td>1</td>
+<td align="right">4</td>
+<td align="right">5</td>
+<td align="right">0.4</td>
+</tr>
+<tr>
+<td>2</td>
+<td align="right">4</td>
+<td align="right">5</td>
+<td align="right">6</td>
+</tr>
+</tbody></table></div>
+<p>如果误把相机到 P 的长度绑到 Hit Distance，三帧一直给 5。数值全是正的，拿灰度图看还有漂亮的远近渐变，但倒影里发生的事一次都没记下来。较好的测试是固定相机和地板，只移动反射里的物体，看这两份输入是否真的各自做了该做的事。</p>
+<p>对理想平面镜，可以把鞋的位置镜像到地板下方得到虚像。眼睛、P 和虚像共线。沿这条折直的光路，虚像离眼睛的长度是 5+0.4，墙的虚像则是 5+6。相机侧移时，很近的虚像与很远的虚像在屏幕上移动的幅度不同。反射距离让我们多知道了这一层几何关系。</p>
+<p>但知道离我 5.4 米，仍然不知道上一帧这只鞋在往左走还是往右走。灯光闪动、鞋和背景恰好一样远、粗糙表面每次抽到不同方向，也都可能让距离没法独立解决问题。读镜面重投影时我会一直分清“由相机和几何估出来的运动”和“反射对象自身动画带来的运动”。</p>
+<h3 id="denoising-s3">先看 NRD Pack Inputs</h3>
+<p>在这版 UE 的 NRD 插件中，可以从 <code>NRDEngineBridge.cpp</code> 找 <code>NRD Pack Inputs</code>，再打开 <code>NRDEngineBridge.usf</code>。我给源码左右各画了一列，左边是引擎输入，右边是降噪器约定。</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>引擎这边</th>
+<th>桥接时要看的地方</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>GBufferData.Depth</td>
+<td>到这里是否已经线性化，输出深度使用哪种单位</td>
+</tr>
+<tr>
+<td>WorldNormal 与 Roughness</td>
+<td><code>NRD_FrontEnd_PackNormalAndRoughness</code> 的编码和解码排列是否配套</td>
+</tr>
+<tr>
+<td>速度纹理或前一视图变换</td>
+<td>速度缺失时怎样兜底，最后传的方向和尺度是什么</td>
+</tr>
+<tr>
+<td>漫反射及高光的辐亮度、距离</td>
+<td>是哪种算法、哪种信号，第四个通道放了什么</td>
+</tr>
+</tbody></table></div>
+<p>沿高光分支走，先读到本次射线的 HitDistance。这里对输入的零值采用了换成很大距离的约定，再进入后面的打包。这个处理属于这一版桥接与上游生产者的约定。换成其他实现，零还可能表示这一像素本帧没有采样。照搬会把缺样本的位置误当很远的命中。</p>
+<p>在 <code>PACK_REBLUR</code> 的分支里，<code>REBLUR_FrontEnd_GetNormHitDist</code> 会结合距离、ViewZ、参数和粗糙度，再走带 NormHitDist 的打包。漫反射这一处传的粗糙度是 1，高光取 GBuffer 的粗糙度。在这份代码的另一条普通辐亮度路径中，能直接看到 RGB 加上限制到半精度范围的距离。只把 A 通道都叫 HitT，会把这两种表示看成同一件东西。</p>
+<p>可以拿两个完全相同的反射交点，把地板粗糙度从 0.05 改到 0.5。原始距离不变，归一化后的数却可能变化。反过来，粗糙度不变，把场景的长度单位由米换成厘米，ViewZ、原始 HitT 和相关参数也要成套检查。我通常先从未归一化的生产端记一组数，再和打包值对照。</p>
+<h3 id="denoising-s4">运动向量里那个负号</h3>
+<p>设缓冲大小 1920 × 1080，上帧物体在 (960,540)，这帧走到了 (972,534)，像素原点在左上角。现在站在当前像素，往上一帧应该找 (−12,+6)。反过来用 (+12,−6)，拿到的是 (984,528)，差了两倍的位移。</p>
+<p>在这个桥接分支里，若用“当前减上一帧”的 NDC 位移记速度，x 是 2×12/1920，y 向上为正，所以是 2×6/1080。转回像素空间再改成回看方向，有</p>
+<div class="equation"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><mi mathvariant="normal">Δ</mi><msub><mi>p</mi><mrow><mi mathvariant="normal">t</mi><mi mathvariant="normal">o</mi><mi mathvariant="normal">P</mi><mi mathvariant="normal">r</mi><mi mathvariant="normal">e</mi><mi mathvariant="normal">v</mi></mrow></msub><mo>=</mo><mo>−</mo><mrow><mo fence="true">(</mo><mi mathvariant="normal">Δ</mi><msub><mi>x</mi><mrow><mi mathvariant="normal">n</mi><mi mathvariant="normal">d</mi><mi mathvariant="normal">c</mi></mrow></msub><mfrac><mi>W</mi><mn>2</mn></mfrac><mo separator="true">,</mo><mtext> </mtext><mo>−</mo><mi mathvariant="normal">Δ</mi><msub><mi>y</mi><mrow><mi mathvariant="normal">n</mi><mi mathvariant="normal">d</mi><mi mathvariant="normal">c</mi></mrow></msub><mfrac><mi>H</mi><mn>2</mn></mfrac><mo fence="true">)</mo></mrow><mo>=</mo><mo stretchy="false">(</mo><mo>−</mo><mn>12</mn><mo separator="true">,</mo><mn>6</mn><mo stretchy="false">)</mo><mi mathvariant="normal">.</mi></mrow><annotation encoding="application/x-tex">\Delta p_{\rm toPrev}=-\left(\Delta x_{\rm ndc}\frac W2,\ -\Delta y_{\rm ndc}\frac H2\right)=(-12,6).</annotation></semantics></math></span></div>
+<p><code>DecodeVelocityFromTexture</code> 后面那次乘以宽高、Y 翻转以及最后的取负号就在做这类约定转换。看见 NRD 的公共设置里还有运动向量缩放时，别再顺手除一次宽高。先把原始值、桥接输出、最终换成 UV 后的值逐项写下来。这个例子里，最终采上一帧的位置应比当前 UV 左移 0.00625，向下约 0.00556。</p>
+<p>当速度纹理没有对象速度时，可以根据当前深度和前后视图矩阵估算相机造成的运动。相机固定、人物移动，这种回退当然不能还原人物的骨骼动作。更何况 P 的真实速度本来就是零。看见零向量要先问它代表地板、鞋，还是构造出来的虚像。</p>
+<h3 id="denoising-s5">历史留多久</h3>
+<p>把反射粗糙度拉高，同一像素可能接收到更宽一片方向的光。倒影边界变软，邻域里的历史也可能更有用。换成一面平整镜子，几像素的重投影误差就足以让两根窗棂叠在一起。</p>
+<p>在 RELAX 这类时空降噪流程里，我会分别看重投影、历史修正和空间滤波。几何关系变化太大时，历史需要少用或舍弃。新露出来的区域没多少历史，这时只能更多依赖当前帧和可用的邻居。粗糙度与距离能辅助判断，也无法完整描述镜中人物的运动。</p>
+<h3 id="denoising-s6">历史权重大一点，会拖多远</h3>
+<p>设当前帧权重为 α，历史已经被正确搬到了当前坐标，暂时取消所有裁剪。把递推展开几次。</p>
+<div class="equation"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><msub><mi>H</mi><mi>t</mi></msub><mo>=</mo><mo stretchy="false">(</mo><mn>1</mn><mo>−</mo><mi>α</mi><mo stretchy="false">)</mo><msub><mi>H</mi><mrow><mi>t</mi><mo>−</mo><mn>1</mn></mrow></msub><mo>+</mo><mi>α</mi><msub><mi>X</mi><mi>t</mi></msub><mo separator="true">,</mo><mspace width="2em"/><msub><mi>H</mi><mrow><mi>t</mi><mo>+</mo><mi>k</mi></mrow></msub><mo>−</mo><mi>X</mi><mo>=</mo><mo stretchy="false">(</mo><mn>1</mn><mo>−</mo><mi>α</mi><msup><mo stretchy="false">)</mo><mi>k</mi></msup><mo stretchy="false">(</mo><msub><mi>H</mi><mi>t</mi></msub><mo>−</mo><mi>X</mi><mo stretchy="false">)</mo><mi mathvariant="normal">.</mi></mrow><annotation encoding="application/x-tex">H_t=(1-\alpha)H_{t-1}+\alpha X_t,\qquad
+H_{t+k}-X=(1-\alpha)^k(H_t-X).</annotation></semantics></math></span></div>
+<p>第二式假设接下来 k 帧真实值保持 X。鞋已经离开，旧颜色靠自己衰减。取 α=0.1，十帧后还剩 0.9¹⁰≈35%，要到约 29 帧才小于 5%。α=0.3 时，九帧左右就低于 5%。这还没算后面显示端可能再走的时序处理。</p>
+<p>为什么不干脆把 α 设成 1？假定输入是方差为 σ² 的独立噪声，稳态下把递推两边取方差，得到</p>
+<div class="equation"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><msubsup><mi>σ</mi><mi>H</mi><mn>2</mn></msubsup><mo>=</mo><mo stretchy="false">(</mo><mn>1</mn><mo>−</mo><mi>α</mi><msup><mo stretchy="false">)</mo><mn>2</mn></msup><msubsup><mi>σ</mi><mi>H</mi><mn>2</mn></msubsup><mo>+</mo><msup><mi>α</mi><mn>2</mn></msup><msup><mi>σ</mi><mn>2</mn></msup><mspace width="1em"/><mo>⇒</mo><mspace width="1em"/><msubsup><mi>σ</mi><mi>H</mi><mn>2</mn></msubsup><mo>=</mo><mfrac><mi>α</mi><mrow><mn>2</mn><mo>−</mo><mi>α</mi></mrow></mfrac><msup><mi>σ</mi><mn>2</mn></msup><mi mathvariant="normal">.</mi></mrow><annotation encoding="application/x-tex">\sigma_H^2=(1-\alpha)^2\sigma_H^2+\alpha^2\sigma^2
+\quad\Rightarrow\quad
+\sigma_H^2=\frac{\alpha}{2-\alpha}\sigma^2.</annotation></semantics></math></span></div>
+<p>α=0.1 时剩下约 1/19 的方差，设成 1 就全回来了。这个推导用的是固定权重、独立样本、同一真值，真实重采样信号可能高度相关。它很适合解释为什么静止墙面想多留历史，刚露出的墙面却得尽快舍掉旧鞋子。</p>
+<h3 id="denoising-s7">在 RELAX 里找这几次处理</h3>
+<p>从 <code>Relax_DiffuseSpecular.cpp</code> 这类组合实现去找，先弄清当前接的是漫反射、高光还是两者一起。下面按用途来拆，具体版本可以调整先后或省去某一段。</p>
+<p><strong>重投影与累积。</strong> 先找历史落点，比较相邻帧表面是否能对应。深度断层、法线变化和运动会影响可信度。高光还需要关心粗糙度和命中距离。一个历史坐标恰好落在四个纹素中间时，四个纹素不一定都属于同一层表面。沿边缘看哪几个被排除，比只看四个值的平均更有用。</p>
+<p><strong>历史修正。</strong> 一只鞋移走，露出一小块上一帧完全看不到的背景。这里就算找到了屏幕地址，也没有足够可信的往昔样本。可以借附近相似表面恢复一部分低频信息，或者根据当前邻域收紧旧值能取的范围。若邻居都还是鞋，窗口取得越大也不保证越正确。</p>
+<p><strong>空间滤波。</strong> À-trous 的直观画法是把相同形状的核逐轮隔开。假设一维只取左中右三个点，第一轮偏移 −1、0、1，第二轮 −2、0、2，第三轮 −4、0、4。每轮只取三次，经过前面各轮传递，理论影响半径可到 1+2+4=7。实际边缘权重又会根据深度、法线、亮度等限制扩散。</p>
+<p>把这三步并排看，拖尾出现在第一次碰历史时，和空间轮次增加后才抹过桌腿，是两种不同的现象。后一种即使相机完全不动，一张单帧图上也看得很清楚。</p>
+<h3 id="denoising-s8">把地板花纹从光照里拿出来</h3>
+<p>假设同一块平面贴了黑白相间的棋盘格，反照率为 0.1 和 0.9，真实的漫反射照明因子处处为 2。乘完材质是 0.2 和 1.8，直接把两格平均一下，两格都变成 1。噪点倒是没了，棋盘也没了。</p>
+<p>把适合拆开的材质因子取出来，先滤两格相同的 2，再乘回去，花纹就保住了。这里忽略了接近零时的数值保护。真实高光的材质响应比这个乘法复杂，得确认上游输出有没有做过解调，下游按什么近似调回去。尤其是纯金属区域，随手除以很小的漫反射颜色，相当于给一点噪声装了放大器。</p>
+<p>另一个容易混进历史的量是预曝光。同一个场景线性值 2，上一帧乘 0.5 以后存成 1，这一帧乘 1 以后应是 2。直接各取一半就得到 1.5。若缓存保存的是预曝光后的量，先把两帧换到一致的尺度，光照才不会跟着自动曝光慢半拍。</p>
+<h3 id="denoising-s9">把画面停在哪一步</h3>
+<p>如果原始反射信号里鞋子已经缺了一半，先查动态几何和采样。如果原始信号里的鞋子位置对，开了时间累积才留下尾巴，先看重投影和历史长度。若只在最后一次空间滤波后越过了地板边缘，就看深度和法线权重。</p>
+<p>还有一层容易混。ReSTIR 可以把上一帧选中的灯或路径当作当前候选。降噪器复用的是已经算过的光照信号。关闭其中一种历史，另一种仍可能在起作用。</p>
+<h3 id="denoising-s10">给这只鞋安排四次移动</h3>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>对照动作</th>
+<th>先保持什么不变</th>
+<th>哪一张图最值得看</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>只平移相机</td>
+<td>固定地板和人物</td>
+<td>速度解码、回投像素，检查正负号</td>
+</tr>
+<tr>
+<td>相机不动，只让鞋穿过倒影</td>
+<td>固定 P 与主表面速度</td>
+<td>原始高光 HitT、历史可信度</td>
+</tr>
+<tr>
+<td>只改地板粗糙度</td>
+<td>固定几何交点，用理想反射线作对照</td>
+<td>打包距离、滤波宽度和边缘</td>
+</tr>
+<tr>
+<td>一次切换到另一机位</td>
+<td>两边光照保持稳定</td>
+<td>相机切换帧有没有错误接回旧历史</td>
+</tr>
+</tbody></table></div>
+<p>第一组我会给同一块砖的四个角画标记，把当前四个点按速度回投到上一张图上。第二组再沿固定的一行像素，把每一帧的颜色排成一张时间图。鞋走得匀速，理想反射边界是一条斜线，沿着时间方向拖出的浅色尾迹特别明显。把原始信号、降噪后、最后时序处理后三张时间图排在一起，第一次变宽的位置就值得往回查。</p>
+<p>这四组是我根据输入约定整理的排查办法。等到下一组笔记读 ReSTIR，还会看到同样的 SceneDepth、Normal 和 Motion Vector。那时要找的是上一帧留下来的哪一个灯样本、哪一段路径有资格重新参与计算。两处都叫 Temporal，拿到手的东西已经换了。</p>
+<h3 id="denoising-s11">延伸阅读</h3>
+<ul>
+<li><a href="https://github.com/NVIDIA-RTX/NRD">NVIDIA · NRD 的输入约定、REBLUR 与 RELAX</a></li>
+<li><a href="https://developer.nvidia.com/game-engines/unreal-engine/rtx-branch">NVIDIA · NvRTX</a></li>
+</ul>
+</section>
+        <div class="neighbors"><a href="../series-lumen/" rel="prev"><small>← 上一篇</small>UE5 Lumen</a><a href="../series-restir/" rel="next"><small>下一篇 →</small>ReSTIR 原理</a></div>
+      </article>
+    </div>
+  </main>
+  <footer><a href="../../#articles">← 全部学习笔记</a><a href="#top">回到顶部 ↑</a></footer>
+</body>
+</html>

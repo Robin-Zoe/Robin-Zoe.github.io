@@ -11,8 +11,8 @@
   <link rel="canonical" href="https://robin-zoe.github.io/notes/opacity/">
   <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2040%2040%22%20fill%3D%22none%22%3E%0A%20%20%3Cg%20stroke%3D%22%23bb522e%22%20stroke-linejoin%3D%22round%22%20stroke-linecap%3D%22round%22%20stroke-width%3D%222.2%22%3E%0A%20%20%20%20%3Cpath%20d%3D%22m20%202%2017%2010-17%2010L3%2012Z%22%20fill%3D%22%23bb522e%22%20fill-opacity%3D%22.09%22%2F%3E%0A%20%20%20%20%3Cpath%20d%3D%22m3%2020%2017%2010%2017-10M3%2028l17%2010%2017-10%22%2F%3E%0A%20%20%20%20%3Cpath%20d%3D%22M20%202v20m-8.5-5%2017-10%22%2F%3E%0A%20%20%3C%2Fg%3E%0A%3C%2Fsvg%3E%0A">
   <script>try{if(localStorage.getItem('zoe-skin')==='dark')document.documentElement.dataset.skin='dark'}catch{}</script>
-  <link rel="stylesheet" href="../reader.css">
-  <script src="../reader.js" defer></script>
+  <link rel="stylesheet" href="../reader.css?v=2">
+  <script src="../reader.js?v=2" defer></script>
 </head>
 <body>
   <header><a class="brand" href="../../" aria-label="Zoe 主页"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" fill="none">
@@ -26,7 +26,7 @@ Zoe</a>
     <a href="../../#articles">学习笔记</a><button id="skin" type="button">深色模式</button></header>
   <main>
     <div class="hero">
-      <div><div class="byline">Zoe <span>/</span> <time datetime="2026-05-16">2026.05.16</time></div>
+      <div><div class="byline">Zoe <span>/</span> <time datetime="2026-05-16">2026.05.16</time><a class="volume-link" href="../series-nvrtx/#opacity">连读本系列 ↗</a></div>
         <h1><span>UE 与 NVIDIA 光线追踪学习笔记（三）</span>叶子上的洞，交给谁来判断</h1></div>
       <svg viewBox="0 0 300 200" aria-hidden="true" stroke="currentColor" stroke-width="1.2" fill="none" stroke-linejoin="round">
     <pattern id="dots-2" width="12" height="12" patternUnits="userSpaceOnUse"><circle cx="6" cy="6" r=".7" stroke="none" fill="currentColor" opacity=".22"/></pattern>
@@ -41,13 +41,33 @@ Zoe</a>
    <circle cx="151" cy="151" r="5" fill="var(--accent)" stroke="none"/><circle cx="179" cy="63" r="9" fill="var(--accent)" stroke="none"/></svg>
     </div>
     <div class="layout">
-      <aside><nav aria-label="本文目录"><span>本文目录</span><a href="#s1">只有两个三角形，时间花在哪儿了</a><a href="#s2">给三角形再画一层格子</a><a href="#s3">那 SER 又做了什么</a><a href="#s4">延伸阅读</a></nav></aside>
+      <aside>
+        <button id="tocSwitch" type="button" aria-expanded="false" aria-controls="toc">本文目录<span aria-hidden="true">＋</span></button>
+        <nav id="toc" aria-label="本文目录"><span>本文目录</span><a href="#s1">只有两个三角形，时间花在哪儿了</a><a href="#s2">先把一束阴影射线上的开销数一遍</a><a href="#s3">透明度能不能只看三个顶点</a><a href="#s4">给三角形再画一层格子</a><a href="#s5">这个小三角形是怎样定位的</a><a href="#s6">小格子需要多大空间</a><a href="#s7">在 UE 中从烘焙端读到 D3D12</a><a href="#s8">改了材质以后，哪些结果还能沿用</a><a href="#s9">那 SER 又做了什么</a><a href="#s10">把八条线程排在纸上</a><a href="#s11">我会怎样安排树林里的对照</a><a href="#s12">延伸阅读</a></nav>
+      </aside>
       <article><p>只用两个三角形就能画一片枝叶。把模型切到线框，几乎没什么东西。可从树冠下面朝太阳发射射线，沿途可能要穿过十几张这样的叶片。</p>
 <p>前面讲阴影时，靠一次透明度判断就把孔洞处理好了。到了树林里，贵的恰恰是反复做这件事。</p>
+<p>我先把一片叶子拆成三份数据。第一份是矩形的四个顶点和六个索引，第二份是把叶子贴到矩形上的 UV，第三份是决定哪些地方真的有叶肉的遮罩。用光栅化去看，前面两部分加起来很小。换成光追，从太阳方向往树冠里看，矩形之间却叠得密密麻麻。</p>
+<p>要是只把剪影精确地做成三角形呢？叶缘每个锯齿、虫咬的小孔都要变成几何。放到几百棵树上，顶点、索引、构建和遍历的压力又回来了。这一篇想比较另外一种做法。保留粗三角形，只把可以提早知道的透明度结论附在它上面。</p>
 <h2 id="s1">只有两个三角形，时间花在哪儿了</h2>
 <p>射线碰到叶片所在的三角形，几何相交测试只知道它落在矩形里。要确认这里是枝干、叶肉还是透明背景，还要找到顶点、插值 UV、采样透明度、和阈值比较。透明就继续找。</p>
 <p>其中有些三角形区域全是透明背景。每条穿过这里的射线都得出相同结论，能不能在准备网格时先把答案存下来？</p>
-<h2 id="s2">给三角形再画一层格子</h2>
+<h2 id="s2">先把一束阴影射线上的开销数一遍</h2>
+<p>为了好算，假设一条线按某个可能的遍历顺序遇到 8 张叶片，每张在当前命中位置各有 1/4 的概率是真叶肉。暂时假定独立，一旦碰到实心部分便可结束。第一张总要试，第二张有 3/4 的机会需要试，第三张是 (3/4)²，依次往后。</p>
+<div class="equation"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><mi mathvariant="double-struck">E</mi><mo stretchy="false">[</mo><mi>N</mi><mo stretchy="false">]</mo><mo>=</mo><mn>1</mn><mo>+</mo><mn>0.75</mn><mo>+</mo><mo>⋯</mo><mo>+</mo><msup><mn>0.75</mn><mn>7</mn></msup><mo>=</mo><mfrac><mrow><mn>1</mn><mo>−</mo><msup><mn>0.75</mn><mn>8</mn></msup></mrow><mrow><mn>1</mn><mo>−</mo><mn>0.75</mn></mrow></mfrac><mo>≃</mo><mn>3.60.</mn></mrow><annotation encoding="application/x-tex">\mathbb E[N]=1+0.75+\cdots+0.75^7
+=\frac{1-0.75^8}{1-0.75}\simeq3.60 .</annotation></semantics></math></span></div>
+<p>八张都穿过去的概率约为 10%。如果遮罩改得更空，只有 1/16 的位置能挡光，期望测试数会升到约 6.45。线框里的三角形一点没增加，屏幕上的树叶看起来还变少了，阴影里需要确认的透明候选却可能更多。现实树叶有空间相关性，遍历顺序也不固定，这里算的是一个容易复核的简化模型。</p>
+<p>再把一次测试拆开。拿实例和段编号找绑定，按三角形编号读索引，解出三个顶点的纹理坐标，重心插值，应用材质里的 UV 变换，选择 Mip，读透明度，与阈值比较。若这次透明，除了一个“请继续找”的答案，没有颜色留给最后的画面。</p>
+<pre><code class="language-text">候选 A  (u,v)=(0.21,0.19)  alpha=0.02  忽略
+候选 B  (u,v)=(0.19,0.54)  alpha=0.11  忽略
+候选 C  (u,v)=(0.57,0.43)  alpha=0.87  接受
+</code></pre>
+<p>这里取裁剪阈值 0.5。这三行是一种可能出现的次序。即使用提前结束，前两次判断也得有人负责。把整片叶子强制当成不透明，第一次就停，干得最少，轮廓却已经变成一张方纸。</p>
+<h2 id="s3">透明度能不能只看三个顶点</h2>
+<p>做一道小题。给三角形的三个顶点都取 alpha=0，贴图中央画一条宽度只有两个纹素的白色叶脉。顶点结果全是透明，三角形中心却能挡光。再加测三条边的中点，仍然可以把白线放到这六个点之间。</p>
+<p>如果想把一个区域标成“总能穿过”，要保证这个区域所有可能采到的 alpha 都低于阈值。以最简单的单层双线性过滤为例，若连滤波足迹会碰到的所有纹素都小于 0.5，非负且和为一的插值也不会越过 0.5。只测 UV 范围中央，边界外却紧贴一圈白色时，这个保证就没有了。</p>
+<p>也因此，烘焙时的寻址与过滤很重要。UV 从 0.98 走到 1.02，Wrap 会重新读到贴图左边，Clamp 却一直靠在右边。贴图左右边的叶肉分布可以完全不同。只保留一张看起来一模一样的遮罩预览图，不能说明运行时和离线判断一致。</p>
+<h2 id="s4">给三角形再画一层格子</h2>
 <p>Opacity Micromap（OMM）把三角形细分成许多微三角形，记录各小块的不透明状态。想象拿一片锯齿状叶子盖在格子纸上。</p>
 <div class="table-scroll"><table>
 <thead>
@@ -75,11 +95,114 @@ Zoe</a>
 </tbody></table></div>
 <p>细分一级，微三角形数量就变成原来的四倍。格子越小，可能越容易把边界外的区域分出来，存储和构建开销也会变大。动态改变裁剪阈值的溶解材质尤其要小心，烘焙时整块不透明的区域，运行时也许早就消失了。</p>
 <p>四状态表示里的两种未知状态还带有在两状态解释下的倾向。强制简化以后，边缘可能偏实，也可能偏空。用一张全绿的叶子做性能对照，很容易把这部分差别漏掉。</p>
-<h2 id="s3">那 SER 又做了什么</h2>
+<h2 id="s5">这个小三角形是怎样定位的</h2>
+<p>先不看显存里的编码顺序。大三角形顶点叫 A、B、C，三个边的中点依次叫 AB、BC、CA。连起三条中位线，三个角各有一个缩小的三角形，中间还剩一个方向反过来的三角形。</p>
+<pre><code class="language-text">             A
+            / \
+           / 0 \
+         CA-----AB
+         / \ 3 / \
+        / 2 \ / 1 \
+       C-----BC----B
+</code></pre>
+<p>若命中权重 (a,b,c)=(0.7,0.2,0.1)，A 占了一半以上，点就在 A 角。把它换成相对于 (A,AB,CA) 的权重，得到 (2a−1,2b,2c)=(0.4,0.4,0.2)。验证一下，0.4A+0.4(A+B)/2+0.2(C+A)/2 刚好还原原始权重。</p>
+<p>接着在这个小三角形中再分一次。三个新权重全小于 0.5，说明这回落在中间那块。这样沿重心坐标可以一级一级确定所属区域。图里的 0 到 3 只是给读者认位置用的。实际 SDK 的微三角形序号有自己的排序和朝向规则，照着图从上到下平铺会在第二层开始读错。</p>
+<p>为什么不直接在原始 UV 上再查一张低分辨率贴图？这里的附加数据挂在基础三角形上，遍历拿到的重心位置就能对应微区域。两片叶子即使在材质里有不同的 UV 缩放，准备阶段也能各自把覆盖关系烘到它自己的重心域中。代价是这种对应关系要和基础几何一直配套。</p>
+<h2 id="s6">小格子需要多大空间</h2>
+<p>先忽略压缩、复用、特殊索引、描述符、对齐和构建临时区，只算最朴素的状态位。细分层级 l 时，一个基础三角形有 4ˡ 个微三角形。两状态每个 1 位，四状态每个 2 位。</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>细分层级</th>
+<th align="right">微三角形数</th>
+<th align="right">两状态字节</th>
+<th align="right">四状态字节</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>2</td>
+<td align="right">16</td>
+<td align="right">2</td>
+<td align="right">4</td>
+</tr>
+<tr>
+<td>4</td>
+<td align="right">256</td>
+<td align="right">32</td>
+<td align="right">64</td>
+</tr>
+<tr>
+<td>5</td>
+<td align="right">1024</td>
+<td align="right">128</td>
+<td align="right">256</td>
+</tr>
+<tr>
+<td>6</td>
+<td align="right">4096</td>
+<td align="right">512</td>
+<td align="right">1024</td>
+</tr>
+</tbody></table></div>
+<p>一张矩形叶片两个基础三角形，第 5 级四状态的原始位数摊成 512 字节。十万张互不共享、每张都用这一档，就约为 48.8 MiB。若十万张其实只是少数几份模型的不同实例，不能再把底层数据傻乘十万。还可能有大片全透明或全实心的三角形，不必给每一个都保留一整块状态位。</p>
+<p>那提高一级能把未知状态减到多少？把锯齿先换成一条光滑的斜线。单边分辨率翻倍，线大致穿过两倍数量的格子，总格子数变成四倍，未知区域占比有机会减半。若一张贴图本身就是高频细网，轮廓到处都是，收益就很不一样。建议把完全透明、完全不透明、未知分别画出来，再看多一级值得不值得。</p>
+<p>下面用一片圆形叶肉代替贴图。圆内实心，圆外透明，橙色小三角形跨过轮廓，得留到运行时再判。拖动细分级别时可以同时观察两件事，橙色的面积缩小了，橙色三角形的数量却可能增加。示意只按几何覆盖判定，实际贴图还要考虑滤波足迹。</p>
+<div class="demo" data-lab="leaf"></div>
+<h2 id="s7">在 UE 中从烘焙端读到 D3D12</h2>
+<p>我先去找 <code>OpacityMicromapSDKBaker.cpp</code>。看这类工具代码有个好处，运行时容易藏在各种结构背后的输入，在描述烘焙任务时得一次说明白。挑一个 LOD、一段网格，把索引、纹理坐标、透明度纹理、过滤和寻址、动态细分尺度、最大级别逐个标在旁边。</p>
+<pre><code class="language-text">基础三角形顺序、UV、遮罩和裁剪约定
+         ↓  烘焙
+微区域状态、描述信息、把基础图元映射到这些数据的索引
+         ↓  随对应几何准备
+底层构建使用的 Micromap 数据和关联关系
+         ↓  遍历
+已知区域直接作决定，边界按当前模式处理
+</code></pre>
+<p>回到 <code>D3D12RayTracing.cpp</code> 找 <code>GeometryUsesOpacityMicromap</code>，再顺着 Segment 上的信息去看能力、启用标记和实际构建所用数据。会见到按段准备的直方图、索引缓冲和数组数据。统计里有多少种格式、多少个不同细分级别，会影响底层准备空间的方式。仅看到编辑器里生成了一份烘焙产物，还不能断言当前选中 LOD 的 BLAS 用上了它。</p>
+<p>换 LOD 是个很好的检查点。近处叶片由两个三角形拼成，远处把几张合成一张新卡片。哪怕两者看上去非常接近，基础三角形的顺序、UV 和覆盖已经换了。沿用旧映射，射线可能拿一片叶缘的透明状态去查另一片的中心。</p>
+<h2 id="s8">改了材质以后，哪些结果还能沿用</h2>
+<p>把叶子变黄，若只改 BaseColor，透明度表达式完全一样，原覆盖判断就有继续使用的依据。把整片叶子跟着风平移，UV 仍跟着同一个三角形走，也有可能保持遮罩关系。几何有没有按新位置更新要另外查。把遮罩本身拿去做世界坐标溶解，情况马上就变了。</p>
+<p>假设烘焙时某小块 alpha 在 0.6 到 0.8 之间，裁剪阈值 0.5，被标为实心。运行时阈值动画升到 0.75，这块内部已有一部分能穿过。若遍历相信它仍全实，后面的材质逻辑根本没有机会纠正这次接受。此时要重新评估烘焙范围、把不确定区域留给运行时，或直接让该材质走兼容路径。动的是贴图坐标、阈值还是只动颜色，结论完全不同。</p>
+<h2 id="s9">那 SER 又做了什么</h2>
 <p>假设一批反射射线同时出发，一部分打到枝叶，一部分打到玻璃，剩下的打到石头。命中后各自要执行的代码和读取的资源差得很远。Shader Execution Reordering 给了执行器重新组织工作的机会，让接下来做相似着色的线程更有机会一起执行。</p>
 <p>OMM 能减少一些本来需要判断透明度的候选。SER 关心的是剩下的工作怎样一起执行。两者都不会替一个原本缺少透明度求值的材质路径补出正确的裁剪逻辑。</p>
 <p>所以当树冠投出一整块方形阴影时，我会先找一条本该穿过孔洞的射线，看看它在哪一步被接受了。等叶子的形状对了，才有必要数省下了多少次材质求值。</p>
-<h2 id="s4">延伸阅读</h2>
+<h2 id="s10">把八条线程排在纸上</h2>
+<p>假定简化的一组只有四条线程，一起执行两组。A 表示要跑一大段树叶材质，B 表示简单石头。先不考虑缓存和调度开销，只看分支需要几次。</p>
+<pre><code class="language-text">原分组  [A B A B] [B A B A]
+重排后  [A A A A] [B B B B]
+</code></pre>
+<p>原分组两边都可能要先让 A 执行，再让 B 执行，各有一半通道闲着。若下一段真正能按材质聚到一起，就有机会让一组只走 A、另一组只走 B。真实 GPU 的执行宽度、重排范围和是否采用提示都由具体实现决定。这里的四条只是把分歧画出来，不能用来推出帧时间能减半。</p>
+<p>在 NvRTX 的 <code>PathTracingCore.ush</code> 搜 <code>NvReorderThread</code>，我关心的是它放在什么位置。遍历先得到 Hit Object，接下来有机会根据命中信息和一致性提示重排，再通过 <code>NvInvokeHitObject</code> 进入后面的命中处理。这让相交和执行重着色工作之间出现了一个可以调整分组的地方。前面已经花掉的透明候选判断，并不会因为后面的重排自动退回来。</p>
+<p>把重排点往后放也有代价。若跨过这个点要保留一大串局部变量，保存和恢复状态就有压力。若所有射线原本都撞到同一面简单墙，分歧很小，重排能拿回来的时间也少。看见一处重排调用，先问下一段代码到底有多不一致。</p>
+<h2 id="s11">我会怎样安排树林里的对照</h2>
+<p>先固定相机、光源、LOD 和采样序列。用一张叶片的近景验证孔洞、细枝、贴图接缝和最细一层叶缘，再退到整片树冠。近景发现错误最容易，远景才有代表性的候选数量和纹理足迹。</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>组别</th>
+<th>重点看什么</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>保留原候选材质判断</td>
+<td>作为轮廓和遮挡参考</td>
+</tr>
+<tr>
+<td>只改变微遮罩路径</td>
+<td>看未知占比、候选材质工作、显存和构建</td>
+</tr>
+<tr>
+<td>只改变重排</td>
+<td>看后续命中着色的分歧与耗时</td>
+</tr>
+<tr>
+<td>两者一起</td>
+<td>确认前一项减少工作后，后一项还有多少空间</td>
+</tr>
+</tbody></table></div>
+<p>这是一份对照设计，里面没有假设某张显卡能快多少。若第一组就把叶子画成纸片，先把基础相交和材质裁剪做对。若四组轮廓都一致，但树叶倒影随相机移动拖成一片，下一步就轮到看原始反射信号和历史了。</p>
+<h2 id="s12">延伸阅读</h2>
 <ul>
 <li><a href="https://github.com/NVIDIA-RTX/OMM">NVIDIA · Opacity Micro-Map SDK</a></li>
 <li><a href="https://microsoft.github.io/DirectX-Specs/d3d/Raytracing.html#shader-execution-reordering">Microsoft · Shader Execution Reordering</a></li>

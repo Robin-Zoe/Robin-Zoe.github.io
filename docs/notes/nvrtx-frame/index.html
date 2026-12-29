@@ -11,8 +11,8 @@
   <link rel="canonical" href="https://robin-zoe.github.io/notes/nvrtx-frame/">
   <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2040%2040%22%20fill%3D%22none%22%3E%0A%20%20%3Cg%20stroke%3D%22%23bb522e%22%20stroke-linejoin%3D%22round%22%20stroke-linecap%3D%22round%22%20stroke-width%3D%222.2%22%3E%0A%20%20%20%20%3Cpath%20d%3D%22m20%202%2017%2010-17%2010L3%2012Z%22%20fill%3D%22%23bb522e%22%20fill-opacity%3D%22.09%22%2F%3E%0A%20%20%20%20%3Cpath%20d%3D%22m3%2020%2017%2010%2017-10M3%2028l17%2010%2017-10%22%2F%3E%0A%20%20%20%20%3Cpath%20d%3D%22M20%202v20m-8.5-5%2017-10%22%2F%3E%0A%20%20%3C%2Fg%3E%0A%3C%2Fsvg%3E%0A">
   <script>try{if(localStorage.getItem('zoe-skin')==='dark')document.documentElement.dataset.skin='dark'}catch{}</script>
-  <link rel="stylesheet" href="../reader.css">
-  <script src="../reader.js" defer></script>
+  <link rel="stylesheet" href="../reader.css?v=2">
+  <script src="../reader.js?v=2" defer></script>
 </head>
 <body>
   <header><a class="brand" href="../../" aria-label="Zoe 主页"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" fill="none">
@@ -26,7 +26,7 @@ Zoe</a>
     <a href="../../#articles">学习笔记</a><button id="skin" type="button">深色模式</button></header>
   <main>
     <div class="hero">
-      <div><div class="byline">Zoe <span>/</span> <time datetime="2026-03-07">2026.03.07</time></div>
+      <div><div class="byline">Zoe <span>/</span> <time datetime="2026-03-07">2026.03.07</time><a class="volume-link" href="../series-nvrtx/#nvrtx-frame">连读本系列 ↗</a></div>
         <h1><span>UE 与 NVIDIA 光线追踪学习笔记（一）</span>在一帧里找到 NvRTX</h1></div>
       <svg viewBox="0 0 300 200" aria-hidden="true" stroke="currentColor" stroke-width="1.2" fill="none" stroke-linejoin="round">
     <pattern id="dots-2" width="12" height="12" patternUnits="userSpaceOnUse"><circle cx="6" cy="6" r=".7" stroke="none" fill="currentColor" opacity=".22"/></pattern>
@@ -41,14 +41,55 @@ Zoe</a>
    <circle cx="151" cy="151" r="5" fill="var(--accent)" stroke="none"/><circle cx="179" cy="63" r="9" fill="var(--accent)" stroke="none"/></svg>
     </div>
     <div class="layout">
-      <aside><nav aria-label="本文目录"><span>本文目录</span><a href="#s1">第一个交点已经给了我</a><a href="#s2">一份场景，几种不同的问题</a><a href="#s3">从抓帧里认出一次派发</a><a href="#s4">延伸阅读</a></nav></aside>
+      <aside>
+        <button id="tocSwitch" type="button" aria-expanded="false" aria-controls="toc">本文目录<span aria-hidden="true">＋</span></button>
+        <nav id="toc" aria-label="本文目录"><span>本文目录</span><a href="#s1">第一个交点已经给了我</a><a href="#s2">相机、地板、墙、灯，先把路径写短一点</a><a href="#s3">光栅化已经画出地板，为什么还要为地板建 BLAS</a><a href="#s4">一份场景，几种不同的问题</a><a href="#s5">从总开关走到实际选择</a><a href="#s6">跟一盏能移动的台灯</a><a href="#s7">候选记录和颜色图怎么区分</a><a href="#s8">从抓帧里认出一次派发</a><a href="#s9">初始采样那次派发去哪儿了</a><a href="#s10">留一张可以照着填的单帧记录</a><a href="#s11">延伸阅读</a></nav>
+      </aside>
       <article><p>打开 NVIDIA 的 UE 分支，搜“RayTracing”，能跳到好几处发射射线的地方。搜“PathTracer”，又能找到不止一种路径追踪。光看文件名，我很难把它们拼成一帧。</p>
 <p>我给自己定了个很小的目标。选一个地板像素，弄清楚谁找到了它，谁给它选灯，谁又给它算了间接光。</p>
+<p>这次我换了个读法。先把问题写成几行，中间空的位置让一帧里的资源来填。</p>
+<pre><code class="language-text">屏幕 (x,y)     →  哪个表面 P
+P 和整屋的灯   →  选到了哪个光源上的哪一点
+P 和那个光点   →  中间有没有遮挡，能收到多少光
+P 和房间其余面 →  绕过来的那份光怎么算
+两份带噪信号   →  用什么依据还原成当前帧
+</code></pre>
+<p>之前专门看光追几何，一上来就习惯去找 BuildAccelerationStructure。现在要追一盏灯，先看 Build 反而不知道什么时候该停。那盏灯的位置、面积、发光强度和被选中的机会，未必有一样能从这次 Build 的输入里直接读出来。</p>
 <h2 id="s1">第一个交点已经给了我</h2>
 <p>在这里看的延迟渲染路径里，三角形已经经过光栅化。地板的深度、法线、粗糙度等信息可以从深度缓冲和 GBuffer 取得。用它们还原出来的表面点 P，相当于已经拿到了从相机看出去的第一个可见点。</p>
 <p>于是下面两句话可以同时成立。主可见性由光栅化确定，后面的光照计算又调用了 <code>DispatchRays</code>。派发的线程从屏幕坐标找到 P，接着从 P 朝灯、墙面或其他方向发射射线。</p>
 <p>我以前看到讲义里的“光栅化主射线”，一直想找那次从相机发出的 <code>TraceRay</code>。顺着 Shader 最开头对场景深度的读取往回走，答案反而更直接。</p>
-<h2 id="s2">一份场景，几种不同的问题</h2>
+<h2 id="s2">相机、地板、墙、灯，先把路径写短一点</h2>
+<p>把相机叫 E，地板叫 P，白墙叫 Q，灯面上的点叫 L。约定按从眼睛出发的顺序写，光能实际从右往左传。</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>路径</th>
+<th>从 P 看出去要解决的事</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>E → P → L</td>
+<td>我能直接看到灯的哪一部分</td>
+</tr>
+<tr>
+<td>E → P → Q → L</td>
+<td>白墙把多少灯光反到了地板上</td>
+</tr>
+<tr>
+<td>E → P → Q → 远处环境</td>
+<td>墙从环境里收到的光还有多少能回来</td>
+</tr>
+</tbody></table></div>
+<p>第一条 P 到 L 通常可以直接构造一个灯光样本，然后沿有限线段判断遮挡。第二条先要决定往什么方向找 Q。找到了 Q，那里又有自己的法线和材质，还能再做一次直接光采样。这样，“对某一点算直接光”这件事也可以嵌在整个像素的间接光估计内部。</p>
+<p>给第二条路径定一组数字。假设在 Q 求得朝 P 返回的辐亮度为 3，P 是反照率 0.6 的理想漫反射，用余弦分布抽到指向 Q 的方向。按单样本估计，这一项是</p>
+<div class="equation"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><mfrac><mrow><mo stretchy="false">(</mo><mn>0.6</mn><mi mathvariant="normal">/</mi><mi>π</mi><mo stretchy="false">)</mo><mtext> </mtext><mn>3</mn><mtext> </mtext><mi>cos</mi><mo>⁡</mo><mi>θ</mi></mrow><mrow><mi>cos</mi><mo>⁡</mo><mi>θ</mi><mi mathvariant="normal">/</mi><mi>π</mi></mrow></mfrac><mo>=</mo><mn>1.8.</mn></mrow><annotation encoding="application/x-tex">\frac{(0.6/\pi)\,3\,\cos\theta}{\cos\theta/\pi}=1.8 .</annotation></semantics></math></span></div>
+<p>若 Q 的 3 里面已经把灯算进去了，在 P 再单独求 P→L 没有重复。两条路线中间差了一堵墙。相反，如果 P 的方向采样也直接看见同一片灯面，又把它的发光全额加上，跟选灯那条路径就可能重叠。后面讲 MIS 时，再回头分这两笔账。</p>
+<h2 id="s3">光栅化已经画出地板，为什么还要为地板建 BLAS</h2>
+<p>让 P 前面多放一面镜子。主相机从上往下看到地板，第一交点可以由深度图给出。可镜子发出的反射线、墙上 Q 发出的间接光线、灯旁边一片玻璃发出的折射线，仍有可能打回地板。只在深度图中保留主视角最近一层，回答不了这些方向的查询。</p>
+<p>反过来，临时把地板从可追踪实例中去掉，主视图里的地板也可能照样存在。只要光栅化还画它、GBuffer 还能读，甚至能从它上面顺利发出一条影子射线。此时若用一幅主画面证明地板已经在 TLAS 里，证据就差了一步。我更愿意从别处向它发条线，看返回的实例与段号。</p>
+<p>读一帧时我会把两套输入并排放。屏幕这一侧看 SceneDepth、GBuffer、速度和当前视口。场景这一侧看光追实例、几何、灯表以及命中时能访问的材质。屏幕上表面点 P 刚好是两侧开始交换信息的位置。</p>
+<h2 id="s4">一份场景，几种不同的问题</h2>
 <p>硬件光追给了我查几何的办法。NvRTX 是集成了一组 NVIDIA 图形技术的 UE 分支。RTXDI 是采样光照相关的开发套件，里面能用到 ReSTIR 这一系列重采样方法。这几个名字放在一张图上时，指的东西大小差得挺远。</p>
 <div class="table-scroll"><table>
 <thead>
@@ -75,11 +116,68 @@ Zoe</a>
 </tr>
 </tbody></table></div>
 <p>这些入口来自我阅读的 NvRTX 集成。换到 UE 原生分支，不能仅凭同名的光追开关就推断这些 Pass 也会执行。</p>
-<h2 id="s3">从抓帧里认出一次派发</h2>
+<h2 id="s5">从总开关走到实际选择</h2>
+<p>我手上的资料混有几版 NvRTX，找名字时很容易遇到重命名。下面按我读到的这一套集成走，查别的版本可以从表里的资源关系倒推。</p>
+<p>第一处在 <code>DeferredShadingRenderer.cpp</code>。沿 <code>ShouldRenderSampledDirectLighting(ViewFamily)</code> 找实际的调用点，再跳进 <code>SampledDirectLighting.cpp</code>。能看到先问平台和视图族支不支持采样光照，再把直接光设置和这条实现需要的完整光追管线能力交给效果判断。某张卡支持 Inline Ray Query，和这个直接光入口一定能打开，中间还隔着这些条件。</p>
+<p>第二处在 <code>IndirectLightRendering.cpp</code>。找 <code>ShouldRenderSampledIndirectLighting</code>，看这一视图的输入是否有效，以及实际选择的间接光方法。再到 <code>SampledIndirectLighting.cpp</code>，会遇到分开的初始采样、时域、空域、着色，也能搜到 <code>RealTime Path Tracer</code>。把所有搜到的事件顺着文件行号串成流程图，等于把不同选项都打开了一遍。</p>
+<p>第三处我单列灯的准备工作。<code>SampledLightRendering.cpp</code> 可以搜到天空亮度分布、灯光预采样和 ReGIR 一类工作。RayGen 里读到一组已经压好的灯参数，回它的调用处未必找得到原始数据生成过程。要沿绑定的缓冲往上找生产者。</p>
+<pre><code class="language-text">视图与平台条件 ─┬─ 直接光方法 → 读 GBuffer、灯表、候选历史
+                └─ 间接光方法 → 读可见表面、追后续路径
+几何准备 ────────── 向需要场景查询的阶段提供可追踪几何
+灯数据准备 ──────── 向选灯和求值提供光源参数与分布
+</code></pre>
+<p>这张图故意没画成一条从上到下的时间线。它表示谁需要什么，渲染图真正的执行顺序要回到这一帧去看。</p>
+<h2 id="s6">跟一盏能移动的台灯</h2>
+<p>设上帧灯表里 0、1、2 分别代表壁灯、台灯、吊灯。台灯在像素 P 上一次胜出，在历史记录里留了编号 1。切到这一帧，壁灯被移除，灯表紧凑排列为台灯、吊灯。现在把历史编号 1 原封不动地拿来读，会出现什么？</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>上帧编号</th>
+<th>原对象</th>
+<th>本帧要找的编号</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>0</td>
+<td>壁灯</td>
+<td>已经不存在</td>
+</tr>
+<tr>
+<td>1</td>
+<td>台灯</td>
+<td>0</td>
+</tr>
+<tr>
+<td>2</td>
+<td>吊灯</td>
+<td>1</td>
+</tr>
+</tbody></table></div>
+<p>即便相机没动，P 的法线、深度、速度全都一致，台灯也会凭空变成吊灯。所以时域复用至少有两个坐标问题。一个是从当前像素找历史像素，另一个是把上帧选中的对象放回本帧的数据排列里。两者都对上以后，台灯若转了方向，还得拿现在的灯参数重新评价。</p>
+<p>从这个小例子出发去读历史资源，看到一张上一帧灯表或一份索引映射时就不会急着删掉。具体集成可以用稳定 ID、前后帧映射或别的办法保证身份。判断标准很简单，拿旧样本找回来的到底还是不是那盏台灯。</p>
+<h2 id="s7">候选记录和颜色图怎么区分</h2>
+<p>给这一像素放两份储存位置。第一份暂记灯编号 7、灯面坐标 (0.3,0.6)、有效候选数和归一化权重。第二份记一组线性 RGB。把第一份当三通道图打开，看到的条纹可能只是灯编号的某几位。把第二份当候选复用，则连灯在哪里都不知道，根本没法重新测遮挡。</p>
+<p>我在 <code>EvaluateSampledDI.usf</code> 顺着 <code>EvaluateSampledDirectLightingRGS</code> 读。先找 <code>ReadReservoirData</code>，记下 PixelCoord、InputSlice 和循环里的 Reservoir 编号。再看这个样本如何在当前表面求值，如何写到 <code>RWDiffuseUAV</code> 和高光结果，最后还有 <code>WriteReservoirHistoryData</code>。同一次工作可以同时写给这一帧的画面和下一帧的选择过程。</p>
+<p>假定每个像素有两份估计，第一份给了 (4,2,0)，第二份给了 (0,2,2)，均权合起来是 (2,2,1)。这里除以的是独立保存并参与这次平均的估计份数。每个储存位置里面可能已经处理过几十个候选。再把最终颜色除以那个候选总数，灯会随着提高采样设置越变越暗。</p>
+<h2 id="s8">从抓帧里认出一次派发</h2>
 <p>假设在事件列表里看到 <code>ShadeSamples</code>。名字很宽泛，我通常会点开它的输入。读到了候选光源记录、表面数据、灯光缓冲，又输出漫反射和高光纹理，这就很像对选中样本做最终求值的地方。</p>
 <p>回到 C++，可以从 <code>SampledDirectLighting.cpp</code> 里的着色器注册找到 <code>EvaluateSampledDI.usf</code>。再往前翻它读的 Reservoir 是谁写的，比从一大段构建 TLAS 的代码一直追到这里省事得多。</p>
 <p>还要分清“能搜到”和“本帧执行了”。同一套源码里可以同时有 Lumen、采样间接光和单独的路径追踪器。打开一个场景，具体走到哪一支，要看视图的选择条件和真正发出去的工作。</p>
-<h2 id="s4">延伸阅读</h2>
+<h2 id="s9">初始采样那次派发去哪儿了</h2>
+<p>我会先记一套分开的事件，再故意找一个能让它变短的条件。直接光这边有 <code>CreateInitialSamples</code>、<code>TemporalResample</code>、<code>SpatialResample</code> 和 <code>ShadeSamples</code> 这类名字。配置允许融合时，可以看到带 <code>FusedInitialCandidateAnd</code> 前缀的时间重采样。它把新候选的工作挪到了同一次派发里。</p>
+<p>在 C++ 查 <code>bUseFusedSampling</code> 附近，能看到时域采样有没有启用、是不是相机切换、这个 Reservoir 有没有可用的上一帧历史等条件。设刚才还在大厅里走，现在一下切到门外。第一帧没有可靠的前一视角，跟接下来几帧的事件长度可能不同。只凭少一个事件就断言有一帧没发新样本，很容易误判。</p>
+<p>融合能省到什么？假定一份中间结果每像素 16 字节，分辨率 1920 × 1080，一次全部写出再全部读回，逻辑读写量约 63.3 MiB。如果生产和消费放到同一个线程内，这趟中间读写有机会避免。但旧的历史要读，给下一帧的新历史要写，融合后的程序也可能更占寄存器。这里算的只是示意布局的逻辑流量，不能拿它当显存控制器实测带宽。</p>
+<h2 id="s10">留一张可以照着填的单帧记录</h2>
+<p>如果只能在抓帧里停五次，我会这样做。</p>
+<ol>
+<li>在读取 SceneDepth 的地方记下 P 的像素地址、视口起点与线性深度。切到降分辨率路径以后再检查一次对应关系。</li>
+<li>找候选记录的第一位写者，解出一个有效样本的灯编号和灯面坐标。确认现在读的 Slice 是本轮写入的那份。</li>
+<li>到时间重采样处，检查历史是否有效、读的是哪个像素和哪一版灯数据。没有历史时单独记首帧。</li>
+<li>在着色处把选中的灯、当前表面响应、阴影结果和最终权重各留一个数。积起来能不能解释原始光照信号？</li>
+<li>最后看降噪和合成。某些信号会先去除材质项、采用预曝光，直接拿中间值和最终显示的颜色相减没有可比性。</li>
+</ol>
+<p>现在看到一张地板被照得很花的截图，我最想先打开的是第 2 和第 4 步。如果每次都抽到隔墙的吊灯，后面再强的滤波也只能在一串零里面找信息。下一篇就先处理怎么抽灯。</p>
+<h2 id="s11">延伸阅读</h2>
 <ul>
 <li><a href="https://developer.nvidia.com/game-engines/unreal-engine/rtx-branch">NVIDIA · Unreal Engine 的 RTX 分支</a></li>
 <li><a href="https://github.com/NVIDIA-RTX/RTXDI">NVIDIA · RTXDI SDK 与示例</a></li>

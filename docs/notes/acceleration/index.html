@@ -11,8 +11,8 @@
   <link rel="canonical" href="https://robin-zoe.github.io/notes/acceleration/">
   <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2040%2040%22%20fill%3D%22none%22%3E%0A%20%20%3Cg%20stroke%3D%22%23bb522e%22%20stroke-linejoin%3D%22round%22%20stroke-linecap%3D%22round%22%20stroke-width%3D%222.2%22%3E%0A%20%20%20%20%3Cpath%20d%3D%22m20%202%2017%2010-17%2010L3%2012Z%22%20fill%3D%22%23bb522e%22%20fill-opacity%3D%22.09%22%2F%3E%0A%20%20%20%20%3Cpath%20d%3D%22m3%2020%2017%2010%2017-10M3%2028l17%2010%2017-10%22%2F%3E%0A%20%20%20%20%3Cpath%20d%3D%22M20%202v20m-8.5-5%2017-10%22%2F%3E%0A%20%20%3C%2Fg%3E%0A%3C%2Fsvg%3E%0A">
   <script>try{if(localStorage.getItem('zoe-skin')==='dark')document.documentElement.dataset.skin='dark'}catch{}</script>
-  <link rel="stylesheet" href="../reader.css">
-  <script src="../reader.js" defer></script>
+  <link rel="stylesheet" href="../reader.css?v=2">
+  <script src="../reader.js?v=2" defer></script>
 </head>
 <body>
   <header><a class="brand" href="../../" aria-label="Zoe 主页"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" fill="none">
@@ -26,7 +26,7 @@ Zoe</a>
     <a href="../../#articles">学习笔记</a><button id="skin" type="button">深色模式</button></header>
   <main>
     <div class="hero">
-      <div><div class="byline">Zoe <span>/</span> <time datetime="2025-08-09">2025.08.09</time></div>
+      <div><div class="byline">Zoe <span>/</span> <time datetime="2025-08-09">2025.08.09</time><a class="volume-link" href="../series-ray-tracing/#acceleration">连读本系列 ↗</a></div>
         <h1><span>UE5 Ray Tracing 学习笔记（二）</span>一把椅子要建几份 BLAS</h1></div>
       <svg viewBox="0 0 300 200" aria-hidden="true" stroke="currentColor" stroke-width="1.2" fill="none" stroke-linejoin="round">
     <pattern id="dots-0" width="12" height="12" patternUnits="userSpaceOnUse"><circle cx="6" cy="6" r=".7" stroke="none" fill="currentColor" opacity=".22"/></pattern>
@@ -41,10 +41,23 @@ Zoe</a>
    <circle cx="34" cy="46" r="3.4" fill="var(--accent)" stroke="none"/><circle cx="108" cy="93" r="3.4" fill="var(--accent)" stroke="none"/><circle cx="166" cy="88" r="3.4" fill="var(--accent)" stroke="none"/></svg>
     </div>
     <div class="layout">
-      <aside><nav aria-label="本文目录"><span>本文目录</span><a href="#s1">先把椅子摆在原点</a><a href="#s2">顺着 UE 的类型往下找</a><a href="#s3">拖动、弯曲、换网格</a><a href="#s4">延伸阅读</a></nav></aside>
+      <aside>
+        <button id="tocSwitch" type="button" aria-expanded="false" aria-controls="toc">本文目录<span aria-hidden="true">＋</span></button>
+        <nav id="toc" aria-label="本文目录"><span>本文目录</span><a href="#s1">射线为什么能一次扔掉一排椅子</a><a href="#s2">先把椅子摆在原点</a><a href="#s3">把实例的变换乘到射线上</a><a href="#s4">十二把椅子，显存真能省到十二分之一吗</a><a href="#s5">顺着 UE 的类型往下找</a><a href="#s6">从一个 SceneProxy 追到实例描述</a><a href="#s7">从 5.5 翻到 5.6，FinishGatherInstances 里少了什么</a><a href="#s8">把一帧的先后关系画出来</a><a href="#s9">拖动、弯曲、换网格</a><a href="#s10">把挥手的动作放慢到两帧</a><a href="#s11">漏了一把椅子，先在哪儿断下来</a><a href="#s12">延伸阅读</a></nav>
+      </aside>
       <article><p>房间里摆了十二把一模一样的椅子，把最靠门的一把往后拖半米。假如这个动作要重新处理十二份三角形，哪怕是个很小的房间也够忙的。</p>
 <p>这个例子很适合拿来认 UE 光追里的三个词。网格的形状属于 Geometry，椅子摆在哪儿属于 Instance，射线能查到哪些椅子则要看 Scene。</p>
-<h2 id="s1">先把椅子摆在原点</h2>
+<p>先在纸上把十二把椅子排成三行四列，每把暂定一万个三角形。射线要找离地板最近的椅腿，如果对着房间里的三角形挨个求交，一条射线就得面对十二万次测试。再把分辨率和反射采样数乘进去，马上就知道得先想办法排除绝大部分三角形。</p>
+<p>我以前把 BVH、BLAS、TLAS 并排写成三个框，好像要顺着这三种结构各查一遍。后来从包围盒开始画，才发现这三个词说的事情有重叠。BVH 讲怎样分层包围空间。BLAS 和 TLAS 讲一份加速结构组织什么输入、能被谁引用。具体硬件怎么分叉、怎么排节点，图形 API 并没有要求跟教科书里的二叉树一模一样。</p>
+<h2 id="s1">射线为什么能一次扔掉一排椅子</h2>
+<p>只看俯视图。假定第一排占 x∈[2,8]、y∈[1,3]，射线从原点出发，方向取 (1,0.25)。为了手算方便，方向没有归一化。问它什么时候处在这个矩形里。</p>
+<p>沿 x 算，t 取 2 到 8。沿 y 算，t 取 4 到 12。两个条件要同时满足，交集是 4 到 8。要是另一排在相同 x 范围、y∈[4,6]，第二个区间变成 16 到 24，跟 2 到 8 没有重叠。这一排包围盒里的椅背、椅腿、椅垫，即使细分得再密也都不用碰。</p>
+<p>三维里多算一根轴。对方向分量非零的轴 j，先求与两个边界平面的参数，小的放进入区间，大的放离开区间，最后一起收紧。</p>
+<div class="equation"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><msub><mi>t</mi><mrow><mi mathvariant="normal">e</mi><mi mathvariant="normal">n</mi><mi mathvariant="normal">t</mi><mi mathvariant="normal">e</mi><mi mathvariant="normal">r</mi></mrow></msub><mo>=</mo><mi>max</mi><mo>⁡</mo><mo stretchy="false">(</mo><msub><mi>t</mi><mrow><mi>min</mi><mo>⁡</mo></mrow></msub><mo separator="true">,</mo><msub><mi>t</mi><mrow><mi>x</mi><mn>0</mn></mrow></msub><mo separator="true">,</mo><msub><mi>t</mi><mrow><mi>y</mi><mn>0</mn></mrow></msub><mo separator="true">,</mo><msub><mi>t</mi><mrow><mi>z</mi><mn>0</mn></mrow></msub><mo stretchy="false">)</mo><mo separator="true">,</mo><mspace width="1em"/><msub><mi>t</mi><mrow><mi mathvariant="normal">e</mi><mi mathvariant="normal">x</mi><mi mathvariant="normal">i</mi><mi mathvariant="normal">t</mi></mrow></msub><mo>=</mo><mi>min</mi><mo>⁡</mo><mo stretchy="false">(</mo><msub><mi>t</mi><mrow><mi>max</mi><mo>⁡</mo></mrow></msub><mo separator="true">,</mo><msub><mi>t</mi><mrow><mi>x</mi><mn>1</mn></mrow></msub><mo separator="true">,</mo><msub><mi>t</mi><mrow><mi>y</mi><mn>1</mn></mrow></msub><mo separator="true">,</mo><msub><mi>t</mi><mrow><mi>z</mi><mn>1</mn></mrow></msub><mo stretchy="false">)</mo><mi mathvariant="normal">.</mi></mrow><annotation encoding="application/x-tex">t_{\rm enter}=\max(t_{\min},t_{x0},t_{y0},t_{z0}),\quad
+t_{\rm exit}=\min(t_{\max},t_{x1},t_{y1},t_{z1}).</annotation></semantics></math></span></div>
+<p>若进入比离开还晚，这个节点就可以剪掉。方向分量是零时，那一维看起点在不在两平面之间即可。刚才只是穿过了第一排的盒子，还没证明一定打到椅子。把同一套区间判断继续用在左右两组椅子上，再往下才轮到真正的三角形。</p>
+<p>现在假设已经找到一个可靠的不透明命中，t=5。求最近交点时，后面凡是进入参数大于 5 的盒子都不可能给出更近的结果。为什么有时同样的网格、同样的射线数量，换个角度开销就差很多？画一下包围盒沿新方向重叠的部分，再看看能在多早拿到一个短的上界，就容易理解一部分了。</p>
+<h2 id="s2">先把椅子摆在原点</h2>
 <p>把椅背、椅面和四条腿的顶点都留在模型空间。为这套几何构建一份底层加速结构（BLAS），它负责帮我们快速排除不可能相交的三角形。</p>
 <p>十二把椅子都用同一个网格、同一个 LOD，几何也没有各自的变形。这时可以让十二条实例记录引用同一份 BLAS，分别填上各自在房间里的变换。顶层加速结构（TLAS）组织的就是这些实例。</p>
 <pre><code class="language-text">TLAS
@@ -54,11 +67,110 @@ Zoe</a>
  └─ 长桌       变换 T ─── 长桌 BLAS
 </code></pre>
 <p>从数学上看，查某把椅子时，把射线变到它的局部空间就可以复用那份几何。这里还有个小细节。实例有非均匀缩放时，变换后的射线方向长度可能变了。自己写相交测试时，随手归一化却没换算 t，最后比较出来的远近也会错。</p>
-<h2 id="s2">顺着 UE 的类型往下找</h2>
+<h2 id="s3">把实例的变换乘到射线上</h2>
+<p>假设椅子局部坐标 x=1 的地方有一块板，实例沿 x 放大两倍，再向右平移 4 米。世界里这块板就在 x=6。现在从世界原点沿正 x 发出单位射线，应该走 6 米。</p>
+<p>把射线变回椅子空间。起点先减 4 再除 2，得到 −2。方向只受线性部分影响，得到 0.5。于是方程是 −2+0.5t=1，仍然解出 6。假如把 0.5 归一化成 1，局部结果成了 3，拿它去跟另一把没缩放的椅子在 4 米处的命中相比，就会选错对象。</p>
+<div class="equation"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><msub><mi>X</mi><mi>w</mi></msub><mo>=</mo><mi>A</mi><msub><mi>X</mi><mi>l</mi></msub><mo>+</mo><mi>b</mi><mo separator="true">,</mo><mspace width="1em"/><msub><mi>X</mi><mi>l</mi></msub><mo stretchy="false">(</mo><mi>t</mi><mo stretchy="false">)</mo><mo>=</mo><msup><mi>A</mi><mrow><mo>−</mo><mn>1</mn></mrow></msup><mo stretchy="false">(</mo><msub><mi>O</mi><mi>w</mi></msub><mo>−</mo><mi>b</mi><mo stretchy="false">)</mo><mo>+</mo><mi>t</mi><msup><mi>A</mi><mrow><mo>−</mo><mn>1</mn></mrow></msup><msub><mi>D</mi><mi>w</mi></msub></mrow><annotation encoding="application/x-tex">X_w=A X_l+b,\quad
+X_l(t)=A^{-1}(O_w-b)+t A^{-1}D_w</annotation></semantics></math></span></div>
+<p>同一个 t 能保留下来，靠的正是方向分量也做了变换。这套推导还能回答另一个常见问题。法线不能照着方向直接乘 A。原来法线与任意切向量内积为零，变换后要保持这个关系，需要用逆转置变换法线再归一化。实例有镜像缩放时，还要留意几何绕序与正反面判定。</p>
+<h2 id="s4">十二把椅子，显存真能省到十二分之一吗</h2>
+<p>只算那一套底层几何，确实从十二份需求变成了一份。把朝向、所在位置、实例掩码、材质绑定、顶层节点都加回来，就没这么整齐了。给每项起个代号算一次。</p>
+<div class="equation"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><msub><mi>B</mi><mrow><mi mathvariant="normal">s</mi><mi mathvariant="normal">h</mi><mi mathvariant="normal">a</mi><mi mathvariant="normal">r</mi><mi mathvariant="normal">e</mi><mi mathvariant="normal">d</mi></mrow></msub><mo>=</mo><msub><mi>B</mi><mrow><mi mathvariant="normal">m</mi><mi mathvariant="normal">e</mi><mi mathvariant="normal">s</mi><mi mathvariant="normal">h</mi></mrow></msub><mo>+</mo><msub><mi>B</mi><mrow><mi mathvariant="normal">B</mi><mi mathvariant="normal">L</mi><mi mathvariant="normal">A</mi><mi mathvariant="normal">S</mi></mrow></msub><mo>+</mo><mn>12</mn><msub><mi>B</mi><mrow><mi mathvariant="normal">i</mi><mi mathvariant="normal">n</mi><mi mathvariant="normal">s</mi><mi mathvariant="normal">t</mi><mi mathvariant="normal">a</mi><mi mathvariant="normal">n</mi><mi mathvariant="normal">c</mi><mi mathvariant="normal">e</mi></mrow></msub><mo>+</mo><msub><mi>B</mi><mrow><mi mathvariant="normal">T</mi><mi mathvariant="normal">L</mi><mi mathvariant="normal">A</mi><mi mathvariant="normal">S</mi></mrow></msub><mo>+</mo><msub><mi>B</mi><mrow><mi mathvariant="normal">b</mi><mi mathvariant="normal">i</mi><mi mathvariant="normal">n</mi><mi mathvariant="normal">d</mi><mi mathvariant="normal">i</mi><mi mathvariant="normal">n</mi><mi mathvariant="normal">g</mi><mi mathvariant="normal">s</mi></mrow></msub><mi mathvariant="normal">.</mi></mrow><annotation encoding="application/x-tex">B_{\rm shared}=B_{\rm mesh}+B_{\rm BLAS}
++12 B_{\rm instance}+B_{\rm TLAS}+B_{\rm bindings}.</annotation></semantics></math></span></div>
+<p>这里还只算稳定驻留的数据，没算构建临时空间。若每把椅子有不同坐垫颜色，但顶点和索引仍然相同，通常可以继续复用几何，通过各自的记录拿材质参数。要是每个坐垫被人压出不一样的坑，想让反射看见真实凹陷，同一份静止顶点就描述不了了。</p>
+<p>有时可以反过来拆。木头框架十二把共用一份，坐垫单独变形。代价是实例和绑定数可能上去，追踪还可能多穿几层盒子。究竟划不划算，要分开数变形顶点、构建次数和射线遍历成本。</p>
+<h2 id="s5">顺着 UE 的类型往下找</h2>
 <p>在渲染器里见到 <code>FRayTracingInstance</code>，可以先看它引用了谁，再看它带了多少个变换。Renderer 层的一项记录可以带多份变换，所以拿这个数组的长度去对抓帧里 TLAS 的实例数，未必能对上。</p>
 <p>走到 <code>FRayTracingGeometryInstance</code>，关心的内容更接近硬件需要的实例描述。变换可以来自 CPU，也可以从 GPU Scene 取得。再往下，<code>FRayTracingScene::Build</code> 才把整理好的实例交给底层构建顶层结构。</p>
 <p>容易漏掉的是几何内部还有 Segment。椅面包了布，椅腿刷了漆，两段可以共用一份 BLAS。射线击中哪一段，后面才知道该去找布料还是木头。</p>
-<h2 id="s3">拖动、弯曲、换网格</h2>
+<h2 id="s6">从一个 SceneProxy 追到实例描述</h2>
+<p>翻不同版本的 UE 时我碰到过一件麻烦事。前一版里沿着一个大函数往下滚就能看到的工作，换一版后分散到了好几个任务里。后来我改用“这个阶段最后交出去的东西”来记。</p>
+<p>第一步找可能相关的 Primitive。主相机看不到身后的椅子，镜子却能看到。直接拿主视图最终画出的网格做光追列表，椅子就会消失。反过来，把整个世界都放进去又太贵。光追会有自己的相关性、距离、LOD、实例剔除等条件。这里还没有开始打射线。</p>
+<p>第二步分静态和动态入口。在 <code>RayTracing.cpp</code> 我会一起找 <code>AddStaticInstancesToRayTracingScene</code>、<code>AddDynamicInstancesToRayTracingScene</code> 和代理的 <code>GetDynamicRayTracingInstances</code>。静态一侧能复用不少已经准备好的描述，动态一侧由代理和收集器交出这一刻需要的几何、材质与变换。这里的“动态”说的是收集和更新方式。把整个刚体挪了一点，并不自动意味着它的顶点流变了。</p>
+<p>第三步把一项带多份变换的描述展开。假设一组 8 把，一组 4 把，各自两段材质，且没有剔除和额外层。先记下面这张账。</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>数的对象</th>
+<th align="right">本例个数</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>上层分组记录</td>
+<td align="right">2</td>
+</tr>
+<tr>
+<td>变换总数</td>
+<td align="right">12</td>
+</tr>
+<tr>
+<td>最终实例描述</td>
+<td align="right">12</td>
+</tr>
+<tr>
+<td>不同的底层几何</td>
+<td align="right">1</td>
+</tr>
+<tr>
+<td>这份底层几何的段</td>
+<td align="right">2</td>
+</tr>
+</tbody></table></div>
+<p>不能再把 12 × 2 当成 TLAS 实例数。反过来，也不能由同一份 BLAS 推出命中表只需要两条记录。若两组椅子的材质不同，它们可以指向不同的命中表起点。</p>
+<p>第四步看实例位置怎么落实到 GPU。若当前记录走 GPU Scene，CPU 侧拿到的可能是数据索引和变换数量。要等准备描述的工作读完 GPU Scene，才能看到对应矩阵。另一路可以直接上传 CPU 变换。检查一把错位的椅子时，我会同时留意该帧的实例数据偏移和光追场景使用的坐标原点。只打印代理的世界矩阵还差最后一步。</p>
+<p>最后读 <code>RayTracingScene.cpp</code> 里 <code>FRayTracingScene::Update</code> 和 <code>Build</code>。从准备描述、确定当前视图和层、分配结果缓冲一直跟到构建调用。若场景由多个层或多个视图使用，还要确认反射 Pass 实际绑定的是哪一个 SRV。看见某次 Build 有十二把椅子，并不能说明后面所有查询都用这份结果。</p>
+<h2 id="s7">从 5.5 翻到 5.6，FinishGatherInstances 里少了什么</h2>
+<p>我最初把两份源码里同名的函数并排展开，看到新版的 Finish 里有等待，马上在页边写了“动态实例还得在这里等”。等我把等待对象的创建位置也找出来，才发现这句话几乎没提供信息。一个任务若在 3 毫秒以前就发出，到了这里可能一个微秒也不用多等。</p>
+<p>先把两版笔记里同一个动作找齐。这里记的是我对照的代码路径，后续分支还可能把触发条件拆得更细。</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>工作</th>
+<th>较早的 5.5 路径</th>
+<th>对照的 5.6 路径</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>向动态代理收集实例</td>
+<td>在 Finish 阶段能顺着调用看到收集工作</td>
+<td>在 Begin 阶段先安排收集任务，满足依赖后开始</td>
+</tr>
+<tr>
+<td>把记录放入光追场景</td>
+<td>能在渲染线程上看到动态实例添加，另行安排静态工作</td>
+<td>动态与静态添加纳入任务依赖，等添加工作汇合</td>
+</tr>
+<tr>
+<td>准备场景与整理绑定</td>
+<td>在同一段收尾工作里找两者</td>
+<td>场景初始化与可见绑定整理有各自的后续任务</td>
+</tr>
+</tbody></table></div>
+<h3>收集和添加为什么要拆开</h3>
+<p>假设一把可调高度的椅子在两个视图里都可见，另一个视图还多看到一个人。把每个视图的动态对象列表简单拼起来，椅子的代理会被问两遍。再假设代理这时需要生成一份变形后的椅背。两份数据到底能否共享，至少得先知道它们属于同一对象，又有哪些信息取决于视图。</p>
+<pre><code class="language-text">视图 0 看到   椅子、台灯
+视图 1 看到   椅子、人物
+
+收集输入        视图掩码
+椅子              11
+台灯              01
+人物              10
+</code></pre>
+<p>回看后来的 <code>FDynamicRayTracingInstancesContext</code>，能找到合并不同视图的动态 Primitive 编号、记录 ViewMask 再交给 <code>GatherDynamicRayTracingInstances</code> 的过程。此时还在问代理交得出什么。等到 <code>AddDynamicInstancesToRayTracingScene</code>，问题变成哪些记录可用、该放到哪个视图和哪一层。图里用的是 CPU 收集阶段的视图掩码，别拿它和 TraceRay 的实例筛选掩码混用。</p>
+<p>同样，<code>BeginGatherInstances</code> 中创建了一个任务，并不表示这一行之后它立刻在跑。看到 <code>GatherDynamicRayTracingInstancesPrerequisites</code> 时，还得找哪个时刻触发先决条件。我会画四条竖线，分别表示创建任务、最后一项前置工作就绪、工作线程开始、工作线程结束。前两条间隔长，先找依赖。中间两条间隔长，才轮到查调度和其他线程占用。</p>
+<h3>最后两条线为什么可以分开</h3>
+<p>设实例添加完以后要做两项工作。一项拿整理好的实例去初始化场景，一项把多个任务收集的可见命中绑定合并去重。如果两项都只依赖之前的添加工作，彼此间又没有读写依赖，那它们就可以分别开始。沿 <code>AddInstancesTaskEvent</code> 往下找 <code>RayTracingScene.InitTask</code> 和 <code>VisibleRayTracingShaderBindingsFinalizeTask</code>，这两条线会在不同的消费者那里被等待。</p>
+<p>做个纸上的时间实验。动态收集占 1.8 毫秒，另一段互不依赖的工作占 2.4 毫秒，添加占 0.7 毫秒，最后两项各占 0.6 和 0.4 毫秒。若按这五项顺序排满，要 5.9 毫秒。让前两项重叠，后两项也重叠，忽略调度和竞争，最长依赖链缩到</p>
+<div class="equation"><span class="katex"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><mi>max</mi><mo>⁡</mo><mo stretchy="false">(</mo><mn>1.8</mn><mo separator="true">,</mo><mn>2.4</mn><mo stretchy="false">)</mo><mo>+</mo><mn>0.7</mn><mo>+</mo><mi>max</mi><mo>⁡</mo><mo stretchy="false">(</mo><mn>0.6</mn><mo separator="true">,</mo><mn>0.4</mn><mo stretchy="false">)</mo><mo>=</mo><mn>3.7</mn><mtext> </mtext><mrow><mi mathvariant="normal">m</mi><mi mathvariant="normal">s</mi></mrow><mi mathvariant="normal">.</mi></mrow><annotation encoding="application/x-tex">\max(1.8,2.4)+0.7+\max(0.6,0.4)=3.7\ {\rm ms}.</annotation></semantics></math></span></div>
+<p>这些数是练习用的。把五个任务的 CPU 时间加起来，两次都是 5.9。只看总和，很容易下结论说优化没用。反过来，如果 1.8 毫秒那项因为依赖到最后才开始，纸上算出的重叠也不会白送给我。看 Insights 时我会从真正要消费结果的那条线程上往回找，哪个任务结束后它才继续走，哪个任务就在这次等待的末端。</p>
+<h2 id="s8">把一帧的先后关系画出来</h2>
+<p>我曾以为必须等 BLAS 在 GPU 上完整建完，CPU 才能写 TLAS 实例。仔细看，CPU 很早就可以知道结果资源的地址。能把这个地址写进描述，和 GPU 已经可以顺着地址读有效内容，是两个时刻。</p>
+<pre><code class="language-text">顶点和索引准备好 ─→ BLAS 写入结果 ───────┐
+                                      ├→ TLAS 构建 → 射线查询
+变换、掩码、底层引用 → 实例描述写好 ─────┘
+</code></pre>
+<p>有一块临时 Scratch 内存也经常出现在抓帧里。它给构建算法当工作区，BLAS 结果另有存放位置。两次构建互不重叠，满足对齐、大小和同步要求后可以考虑复用工作区。若想同一批并发构建，却让所有任务把工作区都写到同一地址，这张图就少画了写入冲突。</p>
+<h2 id="s9">拖动、弯曲、换网格</h2>
 <div class="table-scroll"><table>
 <thead>
 <tr>
@@ -85,7 +197,20 @@ Zoe</a>
 </tbody></table></div>
 <p>更新 BLAS 也有条件。构建时得允许更新，几何布局和拓扑还要满足 API 的限制。大幅变形即使能更新，包围盒的重叠也可能让后续射线遍历变慢。</p>
 <p>把椅子换成一个挥手的人，顺序就更好记了。先让蒙皮写完这帧的顶点，再让 BLAS 读这份顶点，最后让依赖它的追踪工作看到更新结果。只改人物根节点的变换，倒影里的人能走，手还可能停留在原来的姿势。</p>
-<h2 id="s4">延伸阅读</h2>
+<h2 id="s10">把挥手的动作放慢到两帧</h2>
+<p>设手腕处一个顶点绑定两根骨骼，权重为 0.75 和 0.25。为了只看变化，把两根骨骼对这个顶点算出的世界位移简化成沿 x 的 4 厘米和 12 厘米。线性混合以后，这个点移动 6 厘米，肩膀上的另一个点可能完全没动。用一个实例矩阵让整个人平移 6 厘米，手对了，肩膀就错了。</p>
+<p>从 <code>RayTracingDynamicGeometryUpdateManager.cpp</code> 搜 <code>AddDynamicGeometryToUpdate</code>，能看到更新需求怎样被收集。再找 <code>ScheduleUpdates</code>、<code>AddDynamicGeometryUpdatePass</code> 和 <code>DispatchUpdates</code>，看哪些工作在这一帧真正提交。不同网格的顶点生产者可能是蒙皮缓存、专用计算或动态转换。对每一种生产者，都可以把问题写成下面四行。</p>
+<ol>
+<li>这帧选的是哪个 LOD，要用哪些段？它们分别引用哪一段顶点和索引？</li>
+<li>最后一次写这些顶点的是谁？计算结束后，构建阶段什么时候可以读？</li>
+<li>原来的几何能否合法更新？换了索引布局、段数或三角形数时，旧的构建条件还成立吗？</li>
+<li>结果资源若换过地址，顶层描述和随后读取顶点的着色数据都换过去了吗？</li>
+</ol>
+<p>假设第 0 帧的结果还在被反射读取，第 1 帧紧接着原地覆写。只保证第 1 帧内部蒙皮先于构建，还是漏了上一帧的读者。实际要沿着资源使用和同步去确认，不能靠两处 C++ 调用的书写顺序。多队列时还得看队列之间的依赖。</p>
+<h2 id="s11">漏了一把椅子，先在哪儿断下来</h2>
+<p>这是一份我给自己留的排查题。镜子里左边十一把都在，只有第十二把一到远处就不见了。把材质着色临时换成实例着色。假如还能看到正确的第十二个实例轮廓，那就可以沿命中记录和材质继续。若连轮廓也没有，先查该距离的 LOD 和实例剔除。</p>
+<p>再把现象改一下。十二把都在，第十二把换成了别人的花纹。几何相交已经回答了“碰到哪把椅子”，接下来还欠“应当执行哪段程序，怎么拿贴图”。这个答案要从实例描述里另一个容易被忽略的字段开始找。</p>
+<h2 id="s12">延伸阅读</h2>
 <ul>
 <li><a href="https://dev.epicgames.com/documentation/en-us/unreal-engine/ray-tracing-performance-guide-in-unreal-engine">Epic · 硬件光追性能指南</a></li>
 <li><a href="https://microsoft.github.io/DirectX-Specs/d3d/Raytracing.html#acceleration-structure-updates">Microsoft · DXR 加速结构及更新条件</a></li>
