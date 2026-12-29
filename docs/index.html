@@ -88,21 +88,21 @@
     </main>
     <footer class="wrap">
       <span>© Zoe</span>
-      <span>UE 5.7 <i>·</i> Android Vulkan Preview</span>
+      <span>UE 5.7 <i>·</i> 移动端渲染</span>
     </footer>
     <dialog id="info" aria-labelledby="infoTitle">
       <form method="dialog"><button class="round" aria-label="关闭说明" data-icon="close"></button></form>
       <p class="label">ZOE &nbsp; / &nbsp; UE 5.7</p>
       <h2 id="infoTitle">关于这组画面</h2>
       <p>我在 UE 5.7 的移动端渲染管线中实现了光线追踪阴影和反射。这里选了三处室内场景，展示窗棂投影、地面倒影，以及人物走过时倒影的变化。</p>
-      <p>左侧为光栅化，右侧开启移动端光追。两版使用相同的机位和镜头轨迹。漫游和角色片段以每秒 25 帧呈现，左右画面逐帧配对。点击播放器里的「流畅」或「高清」可以切换清晰度。</p>
+      <p>左侧为光栅化，右侧为移动端光追。两侧使用相同的机位和镜头轨迹，视频逐帧对齐。</p>
       <dl>
-        <div><dt>采集环境</dt><dd>Windows · Android Vulkan Preview</dd></div>
+        <div><dt>目标平台</dt><dd>Android</dd></div>
         <div><dt>采集内容</dt><dd>19 组画面 · 3 段漫游 · 2 段角色移动</dd></div>
         <div><dt>宴会厅</dt><dd>光栅化侧关闭了屏幕空间反射（Overlay SSR）。</dd></div>
         <div><dt>画质设置</dt><dd>Quality 1 · 阴影与反射均为 0.75 倍分辨率</dd></div>
       </dl>
-      <p class="fine">这些画面来自编辑器内运行的游戏。视频帧率仅用于回放，不能代表手机上的实时性能。</p>
+      <p class="fine">视频以每秒 25 帧回放，不代表手机实测帧率。</p>
     </dialog>
   </body>
 </html>
